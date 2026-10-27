@@ -1,10 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db/client.js';
-import { AppError, conflict, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { sapApiAuth } from '../../middleware/sapApiAuth.js';
 import { requireJsonBody } from '../../middleware/sapBody.js';
-import { OutboundFormatError, buildOutboundJson } from '../../services/sap/csv.js';
+import {
+  OutboundFormatError,
+  buildOutboundJson,
+  buildOutboundPayload,
+  outboundBaseName,
+} from '../../services/sap/csv.js';
 import { ingestApiResult } from '../../services/sap/resultWatcher.js';
 
 /**
@@ -12,6 +17,7 @@ import { ingestApiResult } from '../../services/sap/resultWatcher.js';
  *
  *   GET  /api/integration/sap/orders        the approved orders SAP has not yet answered
  *   GET  /api/integration/sap/orders/:id    one of them, by correlation ID
+ *   GET  /api/integration/sap/orders/:id/csv  that order as the CSV file the folder drop writes
  *   POST /api/integration/sap/results       SAP's answer: the Sales Order, or why not
  *
  * An order stays on the list until its answer is posted, so SAP can fetch it again if its
@@ -56,17 +62,58 @@ sapApiRouter.get('/orders', async (req, res, next) => {
   }
 });
 
+/** One order that is with SAP, or the reason it cannot be handed over. */
+async function findWaitingOrder(correlationId: string) {
+  const record = await prisma.pORecord.findFirst({
+    where: { correlationId, deletedAt: null },
+    include: recordWithLines,
+  });
+  if (!record) throw notFound('No order has that correlation ID.');
+  if (record.status !== 'SENT_TO_SAP' || !record.header) {
+    throw conflict(`That order is ${record.status}, not waiting for SAP.`, 'NOT_WAITING_FOR_SAP', { status: record.status });
+  }
+  return { ...record, header: record.header };
+}
+
 sapApiRouter.get('/orders/:correlationId', async (req, res, next) => {
   try {
-    const record = await prisma.pORecord.findFirst({
-      where: { correlationId: req.params.correlationId!, deletedAt: null },
-      include: recordWithLines,
-    });
-    if (!record) throw notFound('No order has that correlation ID.');
-    if (record.status !== 'SENT_TO_SAP' || !record.header) {
-      throw conflict(`That order is ${record.status}, not waiting for SAP.`, 'NOT_WAITING_FOR_SAP', { status: record.status });
-    }
+    const record = await findWaitingOrder(req.params.correlationId!);
     res.json(buildOutboundJson(record.correlationId, record.currentAttempt, record.header));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * The very file the folder drop writes for this order, for a SAP job that reads CSV and has no
+ * shared folder to read it from (the hosted cockpit has none). Built by the same function with
+ * the same CSV_* settings, so the bytes are the ones the folder would hold. When the cockpit is
+ * set to write a header file and a lines file, ?file=H or ?file=L picks which one.
+ */
+sapApiRouter.get('/orders/:correlationId/csv', async (req, res, next) => {
+  try {
+    const { file } = z.object({ file: z.enum(['H', 'L']).optional() }).parse(req.query);
+    const record = await findWaitingOrder(req.params.correlationId!);
+
+    let payload: ReturnType<typeof buildOutboundPayload>;
+    try {
+      payload = buildOutboundPayload(record.correlationId, record.currentAttempt, record.header);
+    } catch (err) {
+      if (!(err instanceof OutboundFormatError)) throw err;
+      throw new AppError(422, err.message, 'ORDER_NOT_WRITABLE');
+    }
+
+    let part = payload.files[0]!;
+    if (payload.files.length > 1) {
+      if (!file) {
+        throw badRequest('This cockpit writes a header file and a lines file for each order. Ask for one with ?file=H or ?file=L.', 'FILE_REQUIRED');
+      }
+      part = payload.files.find((f) => f.suffix === `_${file}.csv`)!;
+    }
+
+    res.type('text/csv');
+    res.set('Content-Disposition', `attachment; filename="${outboundBaseName(record.correlationId, record.currentAttempt)}${part.suffix}"`);
+    res.send(part.content);
   } catch (err) {
     next(err);
   }

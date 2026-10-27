@@ -10,6 +10,12 @@ This is what the SAP side needs to call the cockpit: fetch the orders that are w
 | Address allow-list | If switched on, calls only work from your registered address(es). Tell us the public IP your SAP system calls from. |
 | Format | JSON in, JSON out, UTF-8 |
 
+## Overview of the two flows
+
+![SAP and cockpit flows](sap-flows.svg)
+
+Flow A (SAP calls the cockpit) is the main exchange and is what this document describes. Flow B (the cockpit calls SAP's `ZEE_API_LOG` for a Sales Order) is optional, off by default, and described in `02-design.md` (D-9).
+
 ## 1. Test the connection
 
 `GET /ping` — checks the address, the key and the connection, and touches no order.
@@ -67,6 +73,25 @@ X-API-Key: <key>
 - Dates are `YYYY-MM-DD` and numbers use `.` as the decimal point and no thousands separator, whatever the customer's PO used. (Both can be changed to SAP's own formats, for example `YYYYMMDD` and a decimal comma, in the cockpit's settings.)
 - `correlationId` identifies the order for its whole life. `attempt` goes up by one each time a rejected order is corrected and sent again. **Send both back with your answer.**
 - `problems` lists any order the cockpit could not put into these formats, with the reason. It never hides one silently.
+
+### The same order as a CSV file
+
+`GET /orders/{correlationId}/csv` returns the order as the CSV file the folder drop writes, for a job that reads CSV and has no shared folder to read it from. It is built by the same function with the same settings, so the bytes are the ones the folder would hold, and the dates and numbers are in the same formats as the JSON above. Fetch the list first (or take the `correlationId` from the file name you were told about), then fetch each order's file.
+
+```
+GET /api/integration/sap/orders/PO-9F54E6E480564949BECE0E856F067D0D/csv
+X-API-Key: <key>
+
+200 text/csv    Content-Disposition: attachment; filename="PO_PO-9F54E6E480564949BECE0E856F067D0D_1.csv"
+H,PO-9F54…,1,APX-118276,2026-09-18,C-3305,APEX FASTENER SUPPLY INC.,…,USD,2026-10-18,Net 30,FOB,4942.00
+L,PO-9F54…,1,1,MAT-1042,X9,Hex bolt M10x40,4000,EA,0.63,2520.00,2026-10-18,1000
+```
+
+- One `H` row for the header, then one `L` row per line, no column-name row. The correlation ID and attempt are on every row. Header columns, in order: `REC_TYPE, CORRELATION_ID, ATTEMPT, PO_NUMBER, PO_DATE, CUSTOMER_CODE, CUSTOMER_NAME, SHIP_TO, BILL_TO, CURRENCY, REQUESTED_DELIVERY_DATE, PAYMENT_TERMS, INCOTERMS, PO_TOTAL_VALUE`. Line columns: `REC_TYPE, CORRELATION_ID, ATTEMPT, LINE_NUMBER, MATERIAL_CODE, CUSTOMER_MATERIAL_NUMBER, DESCRIPTION, QUANTITY, UOM, UNIT_PRICE, LINE_NET_VALUE, LINE_DELIVERY_DATE, PLANT`.
+- Values containing the delimiter or a quote are wrapped in quotes with inner quotes doubled; line breaks inside a value become a space, so a record is always one physical line.
+- If the cockpit is set to write a header file and a lines file (`CSV_LAYOUT=header_lines_pair`), add `?file=H` or `?file=L` to choose one; without it the answer is `400 FILE_REQUIRED`.
+- `404` and `409 NOT_WAITING_FOR_SAP` are as for `GET /orders/{correlationId}`. A value that cannot be written in these formats gives `422 ORDER_NOT_WRITABLE` with the reason, rather than a guess.
+- There is no `.done` marker over HTTPS: the file is complete when the response ends. Posting the answer is still `POST /results`, below.
 
 ## 3. Post the answer
 
