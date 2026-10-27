@@ -83,6 +83,31 @@ export const LINE_COLUMNS = [
 ] as const;
 
 /**
+ * The SAP team's own file (CSV_LAYOUT=sap_flat): their column names, in their order, one row per
+ * item. Taken from a header row they sent, so the order here is the contract.
+ */
+export const SAP_FLAT_COLUMNS = [
+  'PO_NUMBER',
+  'COMPANY_CODE',
+  'DOC_TYPE',
+  'CREATED_DATE',
+  'CREATED_BY',
+  'PO_ITEM',
+  'MATERIAL',
+  'PLANT',
+  'STORAGE_LOCATION',
+  'DOC_DATE',
+  'DELIVERY_DATE',
+  'CURRENCY',
+  'QUANTITY',
+  'NET_PRICE',
+  'NET_VALUE',
+  'SHORT_TEXT',
+  'ORDER_UNIT',
+  'STATUS',
+] as const;
+
+/**
  * FR-9.4 — escape delimiters and quotes occurring inside values.
  *
  * Newlines are collapsed to a space rather than quoted. RFC 4180 allows a quoted field
@@ -155,6 +180,41 @@ export function buildOutboundPayload(
       l.plant,
     ]),
   );
+
+  if (env.CSV_LAYOUT === 'sap_flat') {
+    // Their format has no correlation ID column, so it is not in the content: it is in the file
+    // name (and the URL of GET /orders/:id/csv), the same as for the other layouts.
+    //
+    // A PO has one date, so CREATED_DATE and DOC_DATE are both the PO date; computing "today"
+    // here would make the same order a different file on a different day. A line with no
+    // delivery date of its own takes the PO's requested delivery date.
+    const poDate = asDate(header.poDate, 'PO date', fmt);
+    const flatRows = lines.map((l) =>
+      row([
+        header.poNumber,
+        env.SAP_FLAT_COMPANY_CODE,
+        env.SAP_FLAT_DOC_TYPE,
+        poDate,
+        env.SAP_FLAT_CREATED_BY,
+        String(l.lineNumber),
+        l.materialCode,
+        l.plant,
+        env.SAP_FLAT_STORAGE_LOCATION,
+        poDate,
+        asDate(l.deliveryDate?.trim() ? l.deliveryDate : header.requestedDeliveryDate, `Line ${l.lineNumber} delivery date`, fmt),
+        header.currency?.trim().toUpperCase(),
+        asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt),
+        asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt),
+        asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt),
+        l.description,
+        l.uom,
+        env.SAP_FLAT_STATUS,
+      ]),
+    );
+    return {
+      files: [{ suffix: '.csv', content: [SAP_FLAT_COLUMNS.join(env.CSV_DELIMITER), ...flatRows, ''].join('\n') }],
+    };
+  }
 
   if (env.CSV_LAYOUT === 'header_lines_pair') {
     // Option B — separate header and lines files sharing the correlation ID.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutboundFormatError, buildOutboundPayload, csvEscape, outboundBaseName, type CsvFormat } from './csv.js';
 import type { HeaderWithLines } from '../../domain/validation.js';
 
@@ -129,5 +129,71 @@ describe('outbound formats (FR-5.8, FR-9.4)', () => {
         iso,
       ),
     ).toThrow(/Line 2 quantity/);
+  });
+});
+
+describe('the SAP team\'s own layout (CSV_LAYOUT=sap_flat)', () => {
+  const SETTINGS = ['CSV_LAYOUT', 'CSV_DATE_FORMAT', 'SAP_FLAT_COMPANY_CODE', 'SAP_FLAT_STORAGE_LOCATION'];
+  beforeEach(() => {
+    vi.resetModules();
+    Object.assign(process.env, { CSV_LAYOUT: 'sap_flat', CSV_DATE_FORMAT: 'dd.mm.yyyy' });
+  });
+  afterEach(() => {
+    for (const k of SETTINGS) delete process.env[k];
+  });
+  const build = async (h = header()) => (await import('./csv.js')).buildOutboundPayload('PO-ABC', 1, h);
+
+  const NAMES =
+    'PO_NUMBER,COMPANY_CODE,DOC_TYPE,CREATED_DATE,CREATED_BY,PO_ITEM,MATERIAL,PLANT,STORAGE_LOCATION,DOC_DATE,DELIVERY_DATE,CURRENCY,QUANTITY,NET_PRICE,NET_VALUE,SHORT_TEXT,ORDER_UNIT,STATUS';
+
+  it('writes their 18 column names in their order as a header row, then one row per item', async () => {
+    const { files } = await build();
+    expect(files).toHaveLength(1);
+    expect(files[0]!.suffix).toBe('.csv');
+    expect(files[0]!.content).toBe(
+      [
+        NAMES,
+        'PO-1,1710,NB,01.09.2026,COCKPIT,1,MAT-1,,BB01,01.09.2026,01.10.2026,EUR,1,25.00,25.00,First,EA,OPEN',
+        'PO-1,1710,NB,01.09.2026,COCKPIT,2,MAT-2,,BB01,01.09.2026,01.10.2026,EUR,1,25.00,25.00,Second,EA,OPEN',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('has the header row whatever CSV_HEADER_ROW says, because the layout is theirs', async () => {
+    const { files } = await build();
+    expect(files[0]!.content.split('\n')[0]).toBe(NAMES);
+  });
+
+  it('uses a line\'s own delivery date when it has one, and the PO\'s requested date when it has not', async () => {
+    const base = header();
+    const h = header({ lineItems: [{ ...base.lineItems[0]!, deliveryDate: '2026-11-15' }, base.lineItems[1]!] });
+    const rows = (await build(h)).files[0]!.content.split('\n');
+    // lines are sorted: line 1 is the one without its own date, line 2 the one with
+    expect(rows[1]).toContain(',01.10.2026,EUR,');
+    expect(rows[2]).toContain(',15.11.2026,EUR,');
+  });
+
+  it('fills the columns a customer PO does not carry from settings', async () => {
+    Object.assign(process.env, { SAP_FLAT_COMPANY_CODE: '1000', SAP_FLAT_STORAGE_LOCATION: 'WH01' });
+    const row = (await build()).files[0]!.content.split('\n')[1]!;
+    expect(row.startsWith('PO-1,1000,NB,')).toBe(true);
+    expect(row).toContain(',WH01,');
+  });
+
+  it('is the same file whichever day it is built, so a second download matches the first', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-10-01T09:00:00Z'));
+      const first = (await build()).files[0]!.content;
+      vi.setSystemTime(new Date('2026-12-24T09:00:00Z'));
+      expect((await build()).files[0]!.content).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses a date or number it cannot read, the same as the other layouts', async () => {
+    await expect(build(header({ poDate: 'sometime soon' }))).rejects.toThrow(/not a valid date/);
   });
 });

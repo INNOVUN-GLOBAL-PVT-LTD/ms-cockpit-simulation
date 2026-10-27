@@ -50,7 +50,17 @@ const schema = z.object({
   // FR-9 / FR-10 integration — IC-10: paths are configuration, never hard-coded
   INTEGRATION_ROOT: z.string().default('./integration'),
   COMPLETENESS_CONVENTION: z.enum(['rename', 'done_marker']).default('done_marker'),
-  CSV_LAYOUT: z.enum(['single_file', 'header_lines_pair']).default('single_file'),
+  CSV_LAYOUT: z.enum(['single_file', 'header_lines_pair', 'sap_flat']).default('single_file'),
+  /**
+   * sap_flat is the SAP team's own file: one row per item, 18 named columns, always with a header
+   * row. These fill the columns a customer's PO does not carry. The defaults are the values in
+   * their sample file, to be confirmed by them.
+   */
+  SAP_FLAT_COMPANY_CODE: z.string().default('1710'),
+  SAP_FLAT_DOC_TYPE: z.string().default('NB'),
+  SAP_FLAT_STORAGE_LOCATION: z.string().default('BB01'),
+  SAP_FLAT_CREATED_BY: z.string().default('COCKPIT'),
+  SAP_FLAT_STATUS: z.string().default('OPEN'),
   CSV_DELIMITER: z.string().default(','),
   /** IC-07 — does the existing SAP job expect a column-name row? (OQ-03) */
   CSV_HEADER_ROW: bool(false),
