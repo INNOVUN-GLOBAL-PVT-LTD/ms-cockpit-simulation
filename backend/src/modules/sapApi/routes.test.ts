@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // What SAP sees and what it can do: fetch the orders waiting for it, and post an answer that is
 // handled by the same rules as a result file. The rules themselves are tested with the watcher;
@@ -108,6 +108,152 @@ describe('GET /orders/:correlationId', () => {
     const done = await get(app, '/orders/PO-DONE');
     expect(done.status).toBe(409);
     expect(done.body.error.code).toBe('NOT_WAITING_FOR_SAP');
+  });
+});
+
+describe('GET /orders/:correlationId/csv', () => {
+  const HEADER_ROW = 'H,PO-AAA,1,APX-1,2026-09-18,C-1,Apex,Dock 4,,USD,2026-10-18,Net 30,FOB,1234.56';
+  const LINE_1 = 'L,PO-AAA,1,1,M-1,X9,Nut,1000,EA,1219.56,1219.56,2026-10-20,1000';
+  const LINE_2 = 'L,PO-AAA,1,2,M-2,,Bolt,10,EA,1.50,15.00,,1000';
+
+  it('needs the key', async () => {
+    expect((await request(await makeApp()).get('/sap/orders/PO-AAA/csv')).status).toBe(401);
+  });
+
+  it('sends the file the folder drop would write: one H row, then one L row per line, in the same formats', async () => {
+    records = [record()];
+    const res = await get(await makeApp(), '/orders/PO-AAA/csv');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/csv/);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="PO_PO-AAA_1.csv"');
+    expect(res.text).toBe([HEADER_ROW, LINE_1, LINE_2, ''].join('\n'));
+  });
+
+  it('is the same file the JSON list describes', async () => {
+    records = [record()];
+    const app = await makeApp();
+    const csv = (await get(app, '/orders/PO-AAA/csv')).text;
+    const json = (await get(app, '/orders/PO-AAA')).body;
+    expect(csv.split('\n')[0]).toContain(`,${json.header.poNumber},${json.header.poDate},`);
+    expect(csv.split('\n')).toHaveLength(json.lines.length + 2);
+  });
+
+  it('404 for an order that does not exist, 409 for one that is not waiting for SAP', async () => {
+    records = [record({ correlationId: 'PO-DONE', status: 'SO_CREATED' })];
+    const app = await makeApp();
+    expect((await get(app, '/orders/PO-NOPE/csv')).status).toBe(404);
+    const done = await get(app, '/orders/PO-DONE/csv');
+    expect(done.status).toBe(409);
+    expect(done.body.error.code).toBe('NOT_WAITING_FOR_SAP');
+  });
+
+  it('422 with the reason when a value cannot be written, rather than sending a guess', async () => {
+    const bad = record();
+    (bad.header as { poDate: string }).poDate = 'sometime soon';
+    records = [bad];
+    const res = await get(await makeApp(), '/orders/PO-AAA/csv');
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('ORDER_NOT_WRITABLE');
+    expect(res.body.error.message).toContain('not a valid date');
+  });
+
+  describe('when the cockpit writes a header file and a lines file', () => {
+    beforeEach(() => {
+      process.env.CSV_LAYOUT = 'header_lines_pair';
+    });
+    afterEach(() => {
+      delete process.env.CSV_LAYOUT;
+    });
+
+    it('asks which one, then sends each under the name the folder drop gives it', async () => {
+      records = [record()];
+      const app = await makeApp();
+
+      const either = await get(app, '/orders/PO-AAA/csv');
+      expect(either.status).toBe(400);
+      expect(either.body.error.code).toBe('FILE_REQUIRED');
+
+      const h = await get(app, '/orders/PO-AAA/csv?file=H');
+      expect(h.headers['content-disposition']).toBe('attachment; filename="PO_PO-AAA_1_H.csv"');
+      expect(h.text).toBe([HEADER_ROW, ''].join('\n'));
+
+      const l = await get(app, '/orders/PO-AAA/csv?file=L');
+      expect(l.headers['content-disposition']).toBe('attachment; filename="PO_PO-AAA_1_L.csv"');
+      expect(l.text).toBe([LINE_1, LINE_2, ''].join('\n'));
+    });
+
+    it('rejects a file other than H or L', async () => {
+      records = [record()];
+      expect((await get(await makeApp(), '/orders/PO-AAA/csv?file=X')).status).toBe(400);
+    });
+  });
+});
+
+describe('POST /orders/:correlationId/result (the answer that is only the Sales Order number)', () => {
+  const url = '/sap/orders/PO-AAA/result';
+  const withKey = (r: request.Test) => r.set('X-API-Key', KEY);
+  const expectedCall = (over: Record<string, unknown> = {}) => ({
+    correlationId: 'PO-AAA', attempt: 1, outcome: 'SUCCESS', soNumber: '4500387184', errorCode: null, errorMessage: null, sapTimestamp: null, ...over,
+  });
+
+  it('needs the key', async () => {
+    expect((await request(await makeApp()).post(url).send({ VBELN: '4500387184' })).status).toBe(401);
+  });
+
+  it('applies a success named by the URL, from a JSON body of just VBELN', async () => {
+    records = [record({ currentAttempt: 2 })];
+    ingest.mockResolvedValue('applied');
+    const res = await withKey(request(await makeApp()).post(url)).send({ VBELN: '4500387184' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ accepted: true, applied: true, outcome: 'applied' });
+    // The order's own attempt goes with it, so a repeat is recognised for that attempt.
+    expect(ingest).toHaveBeenCalledWith(expectedCall({ attempt: 2 }));
+  });
+
+  it('takes the same number as a form field or as plain text', async () => {
+    records = [record()];
+    ingest.mockResolvedValue('applied');
+    const app = await makeApp();
+    expect((await withKey(request(app).post(url)).type('form').send({ VBELN: '4500387184' })).status).toBe(200);
+    expect((await withKey(request(app).post(url)).type('form').send({ sales_orders: '4500387184' })).status).toBe(200);
+    expect((await withKey(request(app).post(url)).set('Content-Type', 'text/plain').send('4500387184\r\n')).status).toBe(200);
+    expect(ingest).toHaveBeenCalledTimes(3);
+    for (const call of ingest.mock.calls) expect(call[0]).toEqual(expectedCall());
+  });
+
+  it('refuses a body with no number, or with more than one, without touching any order', async () => {
+    records = [record()];
+    const app = await makeApp();
+    const none = await withKey(request(app).post(url)).send({});
+    expect(none.status).toBe(400);
+    expect(none.body.error.code).toBe('VALIDATION_ERROR');
+    expect(none.body.error.message).toContain('No Sales Order number');
+
+    const many = await withKey(request(app).post(url)).send({ VBELN: '4500387184,4500387185' });
+    expect(many.status).toBe(400);
+    expect(many.body.error.message).toContain('not a Sales Order number');
+
+    expect((await withKey(request(app).post(url)).set('Content-Type', 'text/plain').send('hello there')).status).toBe(400);
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it('keeps an answer for an unknown ID on file and says so, the same as /results', async () => {
+    ingest.mockResolvedValue('unmatched');
+    const res = await withKey(request(await makeApp()).post('/sap/orders/PO-NOPE/result')).send({ VBELN: '4500387184' });
+    expect(res).toMatchObject({ status: 404, body: { error: { code: 'UNKNOWN_CORRELATION_ID' } } });
+    expect(ingest).toHaveBeenCalledWith(expectedCall({ correlationId: 'PO-NOPE', attempt: null }));
+  });
+
+  it('answers a repeat, a stale answer and an order not waiting exactly as /results does', async () => {
+    records = [record()];
+    const app = await makeApp();
+    const send = () => withKey(request(app).post(url)).send({ VBELN: '4500387184' });
+    ingest.mockResolvedValueOnce('duplicate');
+    expect(await send()).toMatchObject({ status: 200, body: { accepted: true, applied: false, duplicate: true } });
+    ingest.mockResolvedValueOnce('ignored-stale');
+    expect(await send()).toMatchObject({ status: 409, body: { error: { code: 'STALE_ATTEMPT' } } });
+    ingest.mockResolvedValueOnce('ignored-not-waiting');
+    expect(await send()).toMatchObject({ status: 409, body: { error: { code: 'NOT_WAITING_FOR_RESULT' } } });
   });
 });
 

@@ -169,7 +169,7 @@ npm -w backend exec tsx scripts/makeSamplePo.ts -- "$d\po2.pdf" --vendor=mock
 | `EXTRACTION_PROVIDER` | `gemini` | `mock` runs the full lifecycle with no API key. The server **refuses to start** if set to `gemini` with no key, rather than silently faking data. |
 | `CONFIDENCE_THRESHOLD` | `0.85` | Below this, a field is flagged for the reviewer. |
 | `SOD_REQUIRE_SEPARATE_APPROVER` | `true` | Whether an uploader may approve their own record (OQ-01). |
-| `CSV_LAYOUT` | `single_file` | `single_file` (REC_TYPE marker) or `header_lines_pair`. Both implemented — OQ-03 is still open. |
+| `CSV_LAYOUT` | `single_file` | `single_file` (REC_TYPE marker), `header_lines_pair`, or `sap_flat` (the SAP team's own 18-column file, with `SAP_FLAT_*` settings for the columns a PO does not carry). All implemented — OQ-03 is still open. |
 | `CSV_DATE_FORMAT` / `CSV_DECIMAL_SEPARATOR` | `iso` / `.` | What SAP receives, whatever the PO printed (`SEP 17, 2026`, `1.234,56`). Dates: `iso`, `yyyymmdd` or `dd.mm.yyyy`. Also provisional until OQ-03 closes. |
 | `COMPLETENESS_CONVENTION` | `done_marker` | `done_marker` or atomic `rename`. Both implemented — OQ-04 is still open. |
 | `SAP_SLA_TIMEOUT_MS` | 1 hour | After this, a record stuck in *Sent to SAP* is marked Failed rather than waiting forever. |
