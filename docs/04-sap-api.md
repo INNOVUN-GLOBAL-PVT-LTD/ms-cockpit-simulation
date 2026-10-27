@@ -127,6 +127,25 @@ Optional: `sapTimestamp`. Field names may be camelCase (`correlationId`) or ABAP
 
 An answer that arrives after we gave up waiting (our timeout is 60 minutes) is still accepted for the current attempt and completes the order.
 
+### The short form: just the Sales Order number
+
+If SAP's job has nothing to send back but the Sales Order number, put the order in the address and send only the number. The cockpit never works out which order a bare number belongs to: the address says so. SAP already has the `correlationId` from `GET /orders`.
+
+```
+POST /api/integration/sap/orders/PO-9F54E6E480564949BECE0E856F067D0D/result
+X-API-Key: <key>
+Content-Type: application/json
+
+{"VBELN":"4500387184"}
+
+200 {"accepted":true,"applied":true,"outcome":"applied"}
+```
+
+- The body can be JSON (`{"VBELN":"4500387184"}`), form fields (`VBELN=4500387184`, `Content-Type: application/x-www-form-urlencoded`), or the number alone as plain text (`Content-Type: text/plain`). The field may also be called `soNumber` or `sales_orders`. Names may be capitals with underscores.
+- It means success, for the order's current attempt. A rejection still goes to `POST /results` with an error code and message.
+- One number only, up to 10 letters or digits (`VBELN` is CHAR10). A body with no number, several numbers, or anything else is `400 VALIDATION_ERROR`, naming what was received, and nothing is changed. Leading zeros are kept as sent.
+- Every other answer is the same as for `POST /results`: `200` with `"duplicate":true` for a repeat, `404 UNKNOWN_CORRELATION_ID`, `409 NOT_WAITING_FOR_RESULT`, `409 STALE_ATTEMPT`.
+
 ## 4. How often
 
 Fetch every 1–5 minutes. There is no need to remember what you have already fetched: an order leaves the list when you answer it.

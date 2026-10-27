@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router, type Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db/client.js';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
@@ -11,6 +11,7 @@ import {
   outboundBaseName,
 } from '../../services/sap/csv.js';
 import { ingestApiResult } from '../../services/sap/resultWatcher.js';
+import { VbelnError, soNumberFromBody } from '../../services/sap/vbeln.js';
 
 /**
  * The HTTPS door for SAP (FR-9.13): the same exchange as the folders, over a URL.
@@ -19,6 +20,7 @@ import { ingestApiResult } from '../../services/sap/resultWatcher.js';
  *   GET  /api/integration/sap/orders/:id    one of them, by correlation ID
  *   GET  /api/integration/sap/orders/:id/csv  that order as the CSV file the folder drop writes
  *   POST /api/integration/sap/results       SAP's answer: the Sales Order, or why not
+ *   POST /api/integration/sap/orders/:id/result  the short form: a success, as just the Sales Order number
  *
  * An order stays on the list until its answer is posted, so SAP can fetch it again if its
  * own job failed halfway. The answer goes through the very rules a result file does.
@@ -146,6 +148,24 @@ const resultBody = z
     path: ['soNumber'],
   });
 
+/** What SAP is told about an answer it posted, whichever of the two result addresses it used. */
+function respondTo(res: Response, outcome: Awaited<ReturnType<typeof ingestApiResult>>, correlationId: string): void {
+  switch (outcome) {
+    case 'applied':
+    case 'applied-late':
+      return void res.json({ accepted: true, applied: true, outcome });
+    case 'duplicate':
+      // The same answer again: nothing to do, and nothing wrong. SAP can stop retrying.
+      return void res.json({ accepted: true, applied: false, duplicate: true });
+    case 'unmatched':
+      throw new AppError(404, `No order has correlation ID ${correlationId}.`, 'UNKNOWN_CORRELATION_ID');
+    case 'ignored-stale':
+      throw new AppError(409, 'That answer is for an earlier attempt of this order, so it was kept on file but not applied.', 'STALE_ATTEMPT');
+    case 'ignored-not-waiting':
+      throw new AppError(409, 'That order is not waiting for an answer, so this one was kept on file but not applied.', 'NOT_WAITING_FOR_RESULT');
+  }
+}
+
 sapApiRouter.post('/results', requireJsonBody, async (req, res, next) => {
   try {
     const b = resultBody.parse(squash(req.body));
@@ -158,22 +178,54 @@ sapApiRouter.post('/results', requireJsonBody, async (req, res, next) => {
       errorMessage: b.errormessage ?? null,
       sapTimestamp: b.saptimestamp ?? null,
     });
-
-    switch (outcome) {
-      case 'applied':
-      case 'applied-late':
-        return void res.json({ accepted: true, applied: true, outcome });
-      case 'duplicate':
-        // The same answer again: nothing to do, and nothing wrong. SAP can stop retrying.
-        return void res.json({ accepted: true, applied: false, duplicate: true });
-      case 'unmatched':
-        throw new AppError(404, `No order has correlation ID ${b.correlationid}.`, 'UNKNOWN_CORRELATION_ID');
-      case 'ignored-stale':
-        throw new AppError(409, 'That answer is for an earlier attempt of this order, so it was kept on file but not applied.', 'STALE_ATTEMPT');
-      case 'ignored-not-waiting':
-        throw new AppError(409, 'That order is not waiting for an answer, so this one was kept on file but not applied.', 'NOT_WAITING_FOR_RESULT');
-    }
+    respondTo(res, outcome, b.correlationid);
   } catch (err) {
     next(err);
   }
 });
+
+/**
+ * The short form of a success, for a SAP job whose answer is only the Sales Order number. The order
+ * is named by the URL, never guessed from the number: SAP already holds the correlation ID from
+ * GET /orders. Failures still go to POST /results, because they need a code and a reason.
+ *
+ * The body can be JSON ({"VBELN":"…"}), form fields (VBELN=…) or the number alone as plain text;
+ * the JSON parser has already run by here, so only the other two are added.
+ */
+sapApiRouter.post(
+  '/orders/:correlationId/result',
+  express.urlencoded({ extended: false, limit: '10kb' }),
+  express.text({ type: 'text/*', limit: '10kb' }),
+  async (req, res, next) => {
+    try {
+      const correlationId = req.params.correlationId!;
+      let soNumber: string;
+      try {
+        soNumber = soNumberFromBody(req.body);
+      } catch (err) {
+        if (err instanceof VbelnError) throw badRequest(err.message, 'VALIDATION_ERROR');
+        throw err;
+      }
+
+      // The order's own attempt, so a repeat is recognised for that attempt and a late answer for
+      // an earlier one is not mistaken for it. An unknown ID goes on with no attempt and comes back
+      // as `unmatched`, which keeps the answer on file and tells Operations (FR-10.6).
+      const order = await prisma.pORecord.findFirst({
+        where: { correlationId, deletedAt: null },
+        select: { currentAttempt: true },
+      });
+      const outcome = await ingestApiResult({
+        correlationId,
+        attempt: order?.currentAttempt ?? null,
+        outcome: 'SUCCESS',
+        soNumber,
+        errorCode: null,
+        errorMessage: null,
+        sapTimestamp: null,
+      });
+      respondTo(res, outcome, correlationId);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

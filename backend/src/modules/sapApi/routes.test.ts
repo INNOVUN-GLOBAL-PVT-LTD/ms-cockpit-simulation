@@ -189,6 +189,74 @@ describe('GET /orders/:correlationId/csv', () => {
   });
 });
 
+describe('POST /orders/:correlationId/result (the answer that is only the Sales Order number)', () => {
+  const url = '/sap/orders/PO-AAA/result';
+  const withKey = (r: request.Test) => r.set('X-API-Key', KEY);
+  const expectedCall = (over: Record<string, unknown> = {}) => ({
+    correlationId: 'PO-AAA', attempt: 1, outcome: 'SUCCESS', soNumber: '4500387184', errorCode: null, errorMessage: null, sapTimestamp: null, ...over,
+  });
+
+  it('needs the key', async () => {
+    expect((await request(await makeApp()).post(url).send({ VBELN: '4500387184' })).status).toBe(401);
+  });
+
+  it('applies a success named by the URL, from a JSON body of just VBELN', async () => {
+    records = [record({ currentAttempt: 2 })];
+    ingest.mockResolvedValue('applied');
+    const res = await withKey(request(await makeApp()).post(url)).send({ VBELN: '4500387184' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ accepted: true, applied: true, outcome: 'applied' });
+    // The order's own attempt goes with it, so a repeat is recognised for that attempt.
+    expect(ingest).toHaveBeenCalledWith(expectedCall({ attempt: 2 }));
+  });
+
+  it('takes the same number as a form field or as plain text', async () => {
+    records = [record()];
+    ingest.mockResolvedValue('applied');
+    const app = await makeApp();
+    expect((await withKey(request(app).post(url)).type('form').send({ VBELN: '4500387184' })).status).toBe(200);
+    expect((await withKey(request(app).post(url)).type('form').send({ sales_orders: '4500387184' })).status).toBe(200);
+    expect((await withKey(request(app).post(url)).set('Content-Type', 'text/plain').send('4500387184\r\n')).status).toBe(200);
+    expect(ingest).toHaveBeenCalledTimes(3);
+    for (const call of ingest.mock.calls) expect(call[0]).toEqual(expectedCall());
+  });
+
+  it('refuses a body with no number, or with more than one, without touching any order', async () => {
+    records = [record()];
+    const app = await makeApp();
+    const none = await withKey(request(app).post(url)).send({});
+    expect(none.status).toBe(400);
+    expect(none.body.error.code).toBe('VALIDATION_ERROR');
+    expect(none.body.error.message).toContain('No Sales Order number');
+
+    const many = await withKey(request(app).post(url)).send({ VBELN: '4500387184,4500387185' });
+    expect(many.status).toBe(400);
+    expect(many.body.error.message).toContain('not a Sales Order number');
+
+    expect((await withKey(request(app).post(url)).set('Content-Type', 'text/plain').send('hello there')).status).toBe(400);
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it('keeps an answer for an unknown ID on file and says so, the same as /results', async () => {
+    ingest.mockResolvedValue('unmatched');
+    const res = await withKey(request(await makeApp()).post('/sap/orders/PO-NOPE/result')).send({ VBELN: '4500387184' });
+    expect(res).toMatchObject({ status: 404, body: { error: { code: 'UNKNOWN_CORRELATION_ID' } } });
+    expect(ingest).toHaveBeenCalledWith(expectedCall({ correlationId: 'PO-NOPE', attempt: null }));
+  });
+
+  it('answers a repeat, a stale answer and an order not waiting exactly as /results does', async () => {
+    records = [record()];
+    const app = await makeApp();
+    const send = () => withKey(request(app).post(url)).send({ VBELN: '4500387184' });
+    ingest.mockResolvedValueOnce('duplicate');
+    expect(await send()).toMatchObject({ status: 200, body: { accepted: true, applied: false, duplicate: true } });
+    ingest.mockResolvedValueOnce('ignored-stale');
+    expect(await send()).toMatchObject({ status: 409, body: { error: { code: 'STALE_ATTEMPT' } } });
+    ingest.mockResolvedValueOnce('ignored-not-waiting');
+    expect(await send()).toMatchObject({ status: 409, body: { error: { code: 'NOT_WAITING_FOR_RESULT' } } });
+  });
+});
+
 describe('POST /results', () => {
   it('applies a success and says so', async () => {
     ingest.mockResolvedValue('applied');
