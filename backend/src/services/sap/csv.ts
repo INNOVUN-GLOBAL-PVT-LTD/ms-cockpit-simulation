@@ -133,6 +133,9 @@ export function csvEscape(value: string | null | undefined): string {
 const row = (cells: (string | null | undefined)[]) =>
   cells.map(csvEscape).join(env.CSV_DELIMITER);
 
+/** What ends each line of a file: LF, or CR+LF when the SAP job reads a file written on a PC. */
+const eol = () => (env.CSV_LINE_ENDING === 'crlf' ? '\r\n' : '\n');
+
 export interface OutboundPayload {
   /** Filename suffix → file contents. */
   files: { suffix: string; content: string }[];
@@ -215,7 +218,7 @@ export function buildOutboundPayload(
       ]),
     );
     return {
-      files: [{ suffix: '.csv', content: [SAP_FLAT_COLUMNS.join(env.CSV_DELIMITER), ...flatRows, ''].join('\n') }],
+      files: [{ suffix: '.csv', content: [SAP_FLAT_COLUMNS.join(env.CSV_DELIMITER), ...flatRows, ''].join(eol()) }],
     };
   }
 
@@ -229,7 +232,7 @@ export function buildOutboundPayload(
             ...(env.CSV_HEADER_ROW ? [HEADER_COLUMNS.join(env.CSV_DELIMITER)] : []),
             row(headerCells),
             '',
-          ].join('\n'),
+          ].join(eol()),
         },
         {
           suffix: '_L.csv',
@@ -237,7 +240,7 @@ export function buildOutboundPayload(
             ...(env.CSV_HEADER_ROW ? [LINE_COLUMNS.join(env.CSV_DELIMITER)] : []),
             ...lineRows,
             '',
-          ].join('\n'),
+          ].join(eol()),
         },
       ],
     };
@@ -254,7 +257,7 @@ export function buildOutboundPayload(
     : [row(headerCells), ...lineRows];
 
   return {
-    files: [{ suffix: '.csv', content: [...rows, ''].join('\n') }],
+    files: [{ suffix: '.csv', content: [...rows, ''].join(eol()) }],
   };
 }
 

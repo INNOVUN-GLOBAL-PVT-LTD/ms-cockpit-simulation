@@ -212,3 +212,60 @@ describe('the SAP team\'s own layout (CSV_LAYOUT=sap_flat)', () => {
     await expect(build(header({ poDate: 'sometime soon' }))).rejects.toThrow(/not a valid date/);
   });
 });
+
+describe('line endings (CSV_LINE_ENDING)', () => {
+  const SETTINGS = ['CSV_LINE_ENDING', 'CSV_LAYOUT', 'CSV_DATE_FORMAT', 'SAP_FLAT_CREATED_BY'];
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(() => {
+    for (const k of SETTINGS) delete process.env[k];
+  });
+  const build = async (settings: Record<string, string>, h = header()) => {
+    Object.assign(process.env, settings);
+    return (await import('./csv.js')).buildOutboundPayload('PO-ABC', 1, h);
+  };
+
+  it('ends every line with LF unless told otherwise', async () => {
+    for (const layout of ['single_file', 'header_lines_pair', 'sap_flat']) {
+      vi.resetModules();
+      const { files } = await build({ CSV_LAYOUT: layout });
+      for (const f of files) expect(f.content).not.toContain('\r');
+    }
+  });
+
+  it.each(['single_file', 'header_lines_pair', 'sap_flat'])(
+    'writes CR+LF on every line, and nowhere else, when asked (%s)',
+    async (layout) => {
+      const { files } = await build({ CSV_LINE_ENDING: 'crlf', CSV_LAYOUT: layout });
+      for (const f of files) {
+        expect(f.content.endsWith('\r\n')).toBe(true);
+        expect(f.content.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+      }
+    },
+  );
+
+  it('writes the SAP team\'s SAP_PO_test2.csv byte for byte from its purchase order', async () => {
+    const base = header();
+    const po = header({
+      poNumber: '6100000019',
+      poDate: '25.09.2026',
+      requestedDeliveryDate: '30.09.2026',
+      currency: 'INR',
+      lineItems: [
+        {
+          ...base.lineItems[0]!, lineNumber: 1, materialCode: 'FG111_A', description: '', quantity: '100', uom: 'LM',
+          unitPrice: '50,000.00', lineNetValue: '50,000.00', plant: '1710',
+        },
+      ],
+    });
+    const { files } = await build(
+      { CSV_LAYOUT: 'sap_flat', CSV_DATE_FORMAT: 'dd.mm.yyyy', SAP_FLAT_CREATED_BY: 'SAP', CSV_LINE_ENDING: 'crlf' },
+      po,
+    );
+    expect(files[0]!.content).toBe(
+      'PO_NUMBER,COMPANY_CODE,DOC_TYPE,CREATED_DATE,CREATED_BY,PO_ITEM,MATERIAL,PLANT,STORAGE_LOCATION,DOC_DATE,DELIVERY_DATE,CURRENCY,QUANTITY,NET_PRICE,NET_VALUE,SHORT_TEXT,ORDER_UNIT,STATUS\r\n' +
+        '6100000019,1710,NB,25.09.2026,SAP,1,FG111_A,1710,BB01,25.09.2026,30.09.2026,INR,100,50000,50000,,LM,OPEN\r\n',
+    );
+  });
+});
