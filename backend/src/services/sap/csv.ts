@@ -40,6 +40,9 @@ function asDecimal(raw: string | null | undefined, what: string, fmt: CsvFormat)
   return fmt.decimalSeparator === ',' ? n.replace('.', ',') : n;
 }
 
+/** Their file writes a whole amount as 50000, not 50000.00; a real fraction (0.42, 12,50) is untouched. */
+const wholeAsInteger = (s: string) => s.replace(/[.,]0+$/, '');
+
 /**
  * FR-9.2 / docs/01-requirements.md §8.2.
  *
@@ -203,9 +206,9 @@ export function buildOutboundPayload(
         poDate,
         asDate(l.deliveryDate?.trim() ? l.deliveryDate : header.requestedDeliveryDate, `Line ${l.lineNumber} delivery date`, fmt),
         header.currency?.trim().toUpperCase(),
-        asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt),
-        asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt),
-        asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt),
+        wholeAsInteger(asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt)),
+        wholeAsInteger(asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt)),
+        wholeAsInteger(asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt)),
         l.description,
         l.uom,
         env.SAP_FLAT_STATUS,

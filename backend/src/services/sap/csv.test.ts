@@ -153,11 +153,26 @@ describe('the SAP team\'s own layout (CSV_LAYOUT=sap_flat)', () => {
     expect(files[0]!.content).toBe(
       [
         NAMES,
-        'PO-1,1710,NB,01.09.2026,COCKPIT,1,MAT-1,,BB01,01.09.2026,01.10.2026,EUR,1,25.00,25.00,First,EA,OPEN',
-        'PO-1,1710,NB,01.09.2026,COCKPIT,2,MAT-2,,BB01,01.09.2026,01.10.2026,EUR,1,25.00,25.00,Second,EA,OPEN',
+        'PO-1,1710,NB,01.09.2026,COCKPIT,1,MAT-1,,BB01,01.09.2026,01.10.2026,EUR,1,25,25,First,EA,OPEN',
+        'PO-1,1710,NB,01.09.2026,COCKPIT,2,MAT-2,,BB01,01.09.2026,01.10.2026,EUR,1,25,25,Second,EA,OPEN',
         '',
       ].join('\n'),
     );
+  });
+
+  it('writes a whole amount as 50000 and keeps a real fraction, as their own file does', async () => {
+    const base = header();
+    const h = header({
+      lineItems: [
+        { ...base.lineItems[0]!, lineNumber: 1, quantity: '100', unitPrice: '50,000.00', lineNetValue: '50,000.00' },
+        { ...base.lineItems[1]!, lineNumber: 2, quantity: '1200', unitPrice: '0.42', lineNetValue: '504.00' },
+        { ...base.lineItems[1]!, lineNumber: 3, quantity: '3', unitPrice: '10.50', lineNetValue: '31.50' },
+      ],
+    });
+    const rows = (await build(h)).files[0]!.content.split('\n');
+    expect(rows[1]).toContain(',EUR,100,50000,50000,');
+    expect(rows[2]).toContain(',EUR,1200,0.42,504,');
+    expect(rows[3]).toContain(',EUR,3,10.50,31.50,');
   });
 
   it('has the header row whatever CSV_HEADER_ROW says, because the layout is theirs', async () => {
