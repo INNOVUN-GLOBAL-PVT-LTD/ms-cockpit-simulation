@@ -21,16 +21,24 @@
 /* ---------------------------------------------------------------- tokens --- */
 
 :root {
-  --paper: #f5f7f6;          /* the desk */
-  --sheet: #ffffff;          /* the writing surface */
-  --wash: #eef1f0;           /* a tinted strip, used sparingly */
-  --rule: #dfe4e2;           /* hairline */
-  --rule-strong: #bfc8c5;
-  --rule-ink: #8b9794;
+  /* Millennium Semiconductors: plum #70284e and charcoal #19232b on #f2f3f5, as on
+     millenniumsemi.com. Plum is the brand and marks what is active or primary; it is
+     kept apart from the red --mark below, which still means "a person must look". */
+  --brand: #70284e;
+  --brand-hi: #8a3a64;       /* hover on a brand fill */
+  --brand-on: #ffffff;       /* text on a brand fill */
+  --brand-text: #70284e;     /* brand as ink on the current surface */
 
-  --ink: #14191a;
-  --ink-2: #4c585a;
-  --ink-3: #7f8b8d;
+  --paper: #f2f3f5;          /* the desk */
+  --sheet: #ffffff;          /* the writing surface */
+  --wash: #eceef1;           /* a tinted strip, used sparingly */
+  --rule: #dde0e5;           /* hairline */
+  --rule-strong: #bec4cb;
+  --rule-ink: #8a929b;
+
+  --ink: #19232b;
+  --ink-2: #4a5560;
+  --ink-3: #78828c;
 
   /* The correction mark. In proofing, red means "a person changed this or must". */
   --mark: #b83227;
@@ -41,8 +49,8 @@
   --sig-crit: #cc3a4c;
   --sig-idle: #7d8a8c;
 
-  --font-display: 'Spectral', Georgia, 'Times New Roman', serif;
-  --font-ui: 'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-display: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-ui: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
   --bar-h: 52px;
@@ -53,16 +61,20 @@
 /* A dark sheet for people working at night. Same language, inverted stock. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #14191a;
-    --sheet: #1a2122;
-    --wash: #212a2b;
-    --rule: #2c3738;
-    --rule-strong: #445052;
-    --rule-ink: #6c7a7c;
+    --brand: #8a3a64;
+    --brand-hi: #a24a7a;
+    --brand-text: #e08fba;
 
-    --ink: #eef2f1;
-    --ink-2: #a8b5b4;
-    --ink-3: #798687;
+    --paper: #11171c;
+    --sheet: #19232b;
+    --wash: #212d37;
+    --rule: #2a3641;
+    --rule-strong: #435261;
+    --rule-ink: #6d7b88;
+
+    --ink: #eef1f4;
+    --ink-2: #a9b4bf;
+    --ink-3: #7e8a96;
 
     --mark: #e8705f;
 
@@ -76,16 +88,20 @@
 }
 
 :root[data-theme='dark'] {
-  --paper: #14191a;
-  --sheet: #1a2122;
-  --wash: #212a2b;
-  --rule: #2c3738;
-  --rule-strong: #445052;
-  --rule-ink: #6c7a7c;
+  --brand: #8a3a64;
+  --brand-hi: #a24a7a;
+  --brand-text: #e08fba;
 
-  --ink: #eef2f1;
-  --ink-2: #a8b5b4;
-  --ink-3: #798687;
+  --paper: #11171c;
+  --sheet: #19232b;
+  --wash: #212d37;
+  --rule: #2a3641;
+  --rule-strong: #435261;
+  --rule-ink: #6d7b88;
+
+  --ink: #eef1f4;
+  --ink-2: #a9b4bf;
+  --ink-3: #7e8a96;
 
   --mark: #e8705f;
 
@@ -122,8 +138,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 h1 {
   font-family: var(--font-display);
   font-size: 30px;
+  font-weight: 700;
   line-height: 1.12;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 { font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
@@ -132,8 +149,8 @@ p { margin: 0; }
 a { color: var(--ink); text-underline-offset: 2px; text-decoration-color: var(--rule-strong); }
 a:hover { text-decoration-color: currentColor; }
 
-:focus-visible { outline: 2px solid var(--sig-info); outline-offset: 1px; }
-::selection { background: color-mix(in srgb, var(--sig-info) 22%, transparent); }
+:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 1px; }
+::selection { background: color-mix(in srgb, var(--brand-text) 22%, transparent); }
 
 .mono { font-family: var(--font-mono); font-size: 0.9em; }
 .tnum { font-variant-numeric: tabular-nums; }
@@ -161,12 +178,24 @@ a:hover { text-decoration-color: currentColor; }
   gap: 14px;
   padding: 0 22px;
   background: var(--sheet);
+  border-top: 3px solid var(--brand);
   border-bottom: 1px solid var(--rule-strong);
 }
 
-.brand { display: inline-flex; align-items: baseline; gap: 9px; text-decoration: none; color: var(--ink); }
-.brand-name { font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.brand { display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; white-space: nowrap; text-decoration: none; color: var(--ink); }
+@media (max-width: 900px) { .brand-sub { display: none; } }
+.brand-logo { display: block; height: 32px; width: auto; }
+.brand-product { display: inline-flex; align-items: baseline; gap: 9px; padding-left: 12px; border-left: 1px solid var(--rule-strong); }
+.brand-name { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .brand-sub { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); }
+
+/* The logo is transparent and drawn for white paper: its grey lettering is black at partial
+   opacity. On the dark sheet, inverting lightness while keeping hue turns that into light
+   lettering and the plum mark into a lighter plum, so the logo is reversed rather than boxed. */
+:root[data-theme='dark'] .brand-logo, :root[data-theme='dark'] .login-logo { filter: invert(1) hue-rotate(180deg) brightness(1.05); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-logo, :root:not([data-theme='light']) .login-logo { filter: invert(1) hue-rotate(180deg) brightness(1.05); }
+}
 
 .who { display: flex; align-items: baseline; gap: 7px; font-size: 12.5px; white-space: nowrap; }
 .who b { font-weight: 600; }
@@ -187,8 +216,8 @@ a:hover { text-decoration-color: currentColor; }
 .head::after {
   content: '';
   display: block;
-  height: 1px;
-  background: var(--ink);
+  height: 2px;
+  background: linear-gradient(to right, var(--brand-text) 0 56px, var(--ink) 56px 100%);
   opacity: 0.85;
   margin-top: 16px;
 }
@@ -213,8 +242,8 @@ button:hover:not(:disabled) { background: var(--wash); border-color: var(--ink-3
 button:active:not(:disabled) { background: var(--rule); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 
-button.primary { background: var(--ink); color: var(--sheet); border-color: var(--ink); font-weight: 600; }
-button.primary:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+button.primary { background: var(--brand); color: var(--brand-on); border-color: var(--brand); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--brand-hi); border-color: var(--brand-hi); }
 button.quiet { border-color: transparent; color: var(--ink-2); padding: 6px 8px; }
 button.quiet:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
 button.danger { color: var(--mark); border-color: color-mix(in srgb, var(--mark) 45%, transparent); }
@@ -234,7 +263,7 @@ input, textarea {
   transition: border-color 110ms ease, background 110ms ease;
 }
 input:hover:not(:disabled) { border-bottom-color: var(--ink-3); background: var(--wash); }
-input:focus { outline: none; border-bottom-color: var(--ink); border-bottom-width: 2px; padding-bottom: 3px; background: var(--wash); }
+input:focus { outline: none; border-bottom-color: var(--brand-text); border-bottom-width: 2px; padding-bottom: 3px; background: var(--wash); }
 input:disabled { color: var(--ink-2); border-bottom-style: dotted; cursor: default; }
 input::placeholder { color: var(--ink-3); }
 
@@ -250,7 +279,7 @@ input::placeholder { color: var(--ink-3); }
   max-width: 400px;
   flex: 1;
 }
-.search:focus-within { border-color: var(--ink); }
+.search:focus-within { border-color: var(--brand-text); }
 .search input { border: 0; padding: 6px 0; }
 .search input:hover, .search input:focus { background: transparent; border: 0; padding: 6px 0; }
 
@@ -328,7 +357,7 @@ kbd {
   color: var(--ink-3);
 }
 .tab .lamp { width: 7px; height: 7px; background: var(--tone, var(--sig-idle)); align-self: center; }
-.tab[aria-pressed='true'] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.tab[aria-pressed='true'] { color: var(--ink); border-bottom-color: var(--brand-text); font-weight: 600; }
 .tab[aria-pressed='true'] .n { color: var(--ink); }
 
 /* ----------------------------------------------------------------- ledger --- */
@@ -391,10 +420,10 @@ table.ledger tbody tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--t
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--paper) 90%, transparent);
-  border: 2px dashed var(--ink);
+  border: 2px dashed var(--brand-text);
   font-family: var(--font-display);
   font-size: 22px;
-  color: var(--ink);
+  color: var(--brand-text);
 }
 
 /* ---------------------------------------------------------------- record --- */
@@ -456,7 +485,7 @@ table.ledger tbody tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--t
   background: var(--rule-strong);
   transition: background 110ms ease;
 }
-.split-handle:hover::before, .split-handle:active::before { background: var(--ink); }
+.split-handle:hover::before, .split-handle:active::before { background: var(--brand-text); }
 
 .doc { position: sticky; top: calc(var(--bar-h) + 10px); border: 1px solid var(--rule-strong); background: var(--sheet); }
 .doc-bar { display: flex; align-items: baseline; gap: 9px; padding: 7px 10px; border-bottom: 1px solid var(--rule); font-size: 11.5px; }
@@ -661,18 +690,21 @@ table.lines td.cell-flag { background: color-mix(in srgb, var(--mark) 7%, transp
 .login { min-height: 100%; display: grid; grid-template-columns: 1fr 440px; }
 @media (max-width: 900px) { .login { grid-template-columns: 1fr; } .login-left { display: none; } }
 
-.login-left { padding: 52px; display: flex; flex-direction: column; justify-content: space-between; background: var(--sheet); border-right: 1px solid var(--rule-strong); }
+.login-left { padding: 52px 52px 40px; display: flex; flex-direction: column; justify-content: space-between; background: var(--sheet); border-right: 1px solid var(--rule-strong); border-top: 6px solid var(--brand); }
+.login-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.login-foot a { color: var(--brand-text); text-decoration-color: color-mix(in srgb, var(--brand-text) 40%, transparent); }
 .login-left h1 { font-size: clamp(30px, 3.6vw, 46px); max-width: 16ch; }
-.login-left h1 em { font-style: italic; color: var(--mark); }
+.login-left h1 em { font-style: normal; color: var(--brand-text); }
+.login-logo { display: block; height: 52px; width: auto; align-self: flex-start; }
+.login-product { margin-top: 14px; display: flex; align-items: baseline; gap: 9px; }
 .lede { margin-top: 16px; max-width: 48ch; font-size: 14.5px; color: var(--ink-2); font-family: var(--font-display); }
 
 /* the pipeline as numbered marginalia, because it genuinely is a sequence */
 .steps { margin-top: 36px; border-top: 1px solid var(--ink); }
-.step { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px dotted var(--rule); }
+.step { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px dotted var(--rule); }
 .step .no { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
 .step .what { font-size: 13.5px; }
-.step .how { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
-.step.hot .no { color: var(--mark); font-weight: 600; }
+.step.hot .no { color: var(--brand-text); font-weight: 600; }
 .step.hot .what { font-weight: 600; }
 
 .login-right { display: flex; align-items: center; padding: 40px 34px; }
@@ -693,7 +725,7 @@ table.lines td.cell-flag { background: color-mix(in srgb, var(--mark) 7%, transp
   font-size: 12.5px;
 }
 .account:hover:not(:disabled) { background: var(--wash); }
-.account[aria-pressed='true'] { background: transparent; box-shadow: inset 3px 0 0 var(--ink); padding-left: 9px; }
+.account[aria-pressed='true'] { background: transparent; box-shadow: inset 3px 0 0 var(--brand-text); padding-left: 9px; }
 .account .mail { font-family: var(--font-mono); font-size: 11.5px; }
 .account .cando { font-size: 10.5px; color: var(--ink-3); }
 
@@ -717,7 +749,7 @@ table.lines td.cell-flag { background: color-mix(in srgb, var(--mark) 7%, transp
 .keysheet dd { margin: 0; color: var(--ink-2); }
 
 /* the field the keyboard is currently on */
-.fieldrow.cursor { box-shadow: inset 3px 0 0 var(--ink); }
+.fieldrow.cursor { box-shadow: inset 3px 0 0 var(--brand-text); }
 .fieldrow.cursor label { color: var(--ink); font-weight: 600; }
 
 /* -------------------------------------------------------- reduced motion --- */
@@ -736,7 +768,7 @@ table.lines td.cell-flag { background: color-mix(in srgb, var(--mark) 7%, transp
   margin-bottom: -1px;
 }
 .nav a:hover { color: var(--ink); }
-.nav a.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.nav a.active { color: var(--ink); border-bottom-color: var(--brand-text); font-weight: 600; }
 
 /* ---------------------------------------------------------------- dashboard --- */
 
@@ -855,7 +887,7 @@ table.prefs { width: 100%; border-collapse: collapse; font-size: 13px; margin-to
 table.prefs th { text-align: left; font-size: 11px; font-weight: 600; color: var(--ink-3); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--ink); }
 table.prefs td { padding: 10px 8px 10px 0; border-bottom: 1px dotted var(--rule); vertical-align: top; }
 table.prefs .c { text-align: center; width: 92px; }
-table.prefs input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--ink); }
+table.prefs input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--brand); }
 .err-inline { color: var(--mark); margin-left: 10px; }
 
 /* ------------------------------------------------------- narrow screens --- */
@@ -871,7 +903,9 @@ table.prefs input[type='checkbox'] { width: 16px; height: 16px; accent-color: va
   :root { --bar-h: 84px; }
   .topbar { gap: 8px; padding: 0 12px; height: auto; min-height: var(--bar-h); flex-wrap: wrap; align-content: center; row-gap: 0; }
   .topbar .who { display: none; }
-  .brand-name { font-size: 15px; white-space: nowrap; }
+  .brand-name { font-size: 14px; white-space: nowrap; }
+  .brand-logo { height: 22px; }
+  .brand-product { padding-left: 8px; }
   .brand-sub, .topbar .state .cap, .who .role { display: none; }
   .nav { order: 9; flex: 1 0 100%; margin: 6px -12px 0; padding: 0 6px; border-top: 1px solid var(--rule); }
   .nav a { padding: 9px 12px; font-size: 13px; }
