@@ -95,6 +95,24 @@ L,PO-9F54…,1,1,MAT-1042,X9,Hex bolt M10x40,4000,EA,0.63,2520.00,2026-10-18,100
 - Lines end with LF. If your job expects Windows line endings (CR+LF), the cockpit can write those instead (`CSV_LINE_ENDING=crlf`): tell us. In the `sap_flat` layout a whole quantity, price or value is written without decimals (`50000`, not `50000.00`).
 - There is no `.done` marker over HTTPS: the file is complete when the response ends. Posting the answer is still `POST /results`, below.
 
+### One address, for a job that can use only one link
+
+If your side can use only one address and cannot put an order ID in it, use `/po` for both jobs. Same login as everything else.
+
+```
+GET  /api/integration/sap/po            the oldest order still waiting for SAP, as its CSV
+GET  /api/integration/sap/po?po=6100000019   the waiting order with that PO number
+POST /api/integration/sap/po            the answer, named by PO number
+
+POST body:  {"PO_NUMBER":"6100000019","VBELN":"0010002504"}
+200 {"accepted":true,"applied":true,"outcome":"applied"}
+```
+
+- The `GET` reply is the CSV file (the order's ID is also in the header `X-Correlation-Id` and in the file name). An order stays the answer until its number is posted. With nothing waiting, the answer is `404 NO_ORDER_WAITING`.
+- The `POST` finds the one order waiting for SAP under that PO number and records the number as its answer, exactly like the short form above (`VBELN` is up to 10 letters or digits; field names may be capitals with underscores; JSON or form fields).
+- A PO number of exactly 10 characters that matches nothing is tried as the start of a longer one, because a `CHAR10` field on the SAP side cuts longer numbers.
+- Nothing is guessed. No waiting order under that PO number is `404 UNKNOWN_PO_NUMBER`, and two orders under one PO number are `409 AMBIGUOUS_PO_NUMBER`. In both cases the answer is kept on file and our operations team is alerted, and nothing is applied.
+
 ### A fixed test file
 
 `GET /test-files/{name}.csv` returns a test file the SAP team gave us, exactly as it was saved (same bytes, so a Windows or Unix line ending is kept). It is for trying your own program against the file you wrote, because the cockpit cannot write every such file from a PO. It needs the key like every other address here. Only `.csv` files kept in the cockpit's `backend/test-files` folder are served, by a plain name, and anything else is `404`.

@@ -22,6 +22,8 @@ import { VbelnError, soNumberFromBody } from '../../services/sap/vbeln.js';
  *   GET  /api/integration/sap/orders        the approved orders SAP has not yet answered
  *   GET  /api/integration/sap/orders/:id    one of them, by correlation ID
  *   GET  /api/integration/sap/orders/:id/csv  that order as the CSV file the folder drop writes
+ *   GET  /api/integration/sap/po            one address for a SAP job that can use only one link: the oldest waiting order as CSV
+ *   POST /api/integration/sap/po            ...and its answer, named by PO number: {"PO_NUMBER","VBELN"}
  *   GET  /api/integration/sap/test-files/:name  a fixed test CSV from backend/test-files, bytes unchanged
  *   POST /api/integration/sap/results       SAP's answer: the Sales Order, or why not
  *   POST /api/integration/sap/orders/:id/result  the short form: a success, as just the Sales Order number
@@ -81,6 +83,37 @@ async function findWaitingOrder(correlationId: string) {
   return { ...record, header: record.header };
 }
 
+/**
+ * The order as the file the folder drop writes, with its correlation ID in the X-Correlation-Id header as
+ * well as in the file name. Shared by the per-order address and the single address (/po).
+ */
+function sendOrderCsv(
+  res: Response,
+  record: { correlationId: string; currentAttempt: number; header: Parameters<typeof buildOutboundPayload>[2] },
+  file?: 'H' | 'L',
+) {
+  let payload: ReturnType<typeof buildOutboundPayload>;
+  try {
+    payload = buildOutboundPayload(record.correlationId, record.currentAttempt, record.header);
+  } catch (err) {
+    if (!(err instanceof OutboundFormatError)) throw err;
+    throw new AppError(422, err.message, 'ORDER_NOT_WRITABLE');
+  }
+
+  let part = payload.files[0]!;
+  if (payload.files.length > 1) {
+    if (!file) {
+      throw badRequest('This cockpit writes a header file and a lines file for each order. Ask for one with ?file=H or ?file=L.', 'FILE_REQUIRED');
+    }
+    part = payload.files.find((f) => f.suffix === `_${file}.csv`)!;
+  }
+
+  res.type('text/csv');
+  res.set('Content-Disposition', `attachment; filename="${outboundBaseName(record.correlationId, record.currentAttempt)}${part.suffix}"`);
+  res.set('X-Correlation-Id', record.correlationId);
+  res.send(part.content);
+}
+
 sapApiRouter.get('/orders/:correlationId', async (req, res, next) => {
   try {
     const record = await findWaitingOrder(req.params.correlationId!);
@@ -101,25 +134,7 @@ sapApiRouter.get('/orders/:correlationId/csv', async (req, res, next) => {
     const { file } = z.object({ file: z.enum(['H', 'L']).optional() }).parse(req.query);
     const record = await findWaitingOrder(req.params.correlationId!);
 
-    let payload: ReturnType<typeof buildOutboundPayload>;
-    try {
-      payload = buildOutboundPayload(record.correlationId, record.currentAttempt, record.header);
-    } catch (err) {
-      if (!(err instanceof OutboundFormatError)) throw err;
-      throw new AppError(422, err.message, 'ORDER_NOT_WRITABLE');
-    }
-
-    let part = payload.files[0]!;
-    if (payload.files.length > 1) {
-      if (!file) {
-        throw badRequest('This cockpit writes a header file and a lines file for each order. Ask for one with ?file=H or ?file=L.', 'FILE_REQUIRED');
-      }
-      part = payload.files.find((f) => f.suffix === `_${file}.csv`)!;
-    }
-
-    res.type('text/csv');
-    res.set('Content-Disposition', `attachment; filename="${outboundBaseName(record.correlationId, record.currentAttempt)}${part.suffix}"`);
-    res.send(part.content);
+    sendOrderCsv(res, record, file);
   } catch (err) {
     next(err);
   }
@@ -262,3 +277,86 @@ sapApiRouter.post(
     }
   },
 );
+
+/**
+ * One address, for a SAP job that can use only one link and so cannot put an order ID in the path.
+ *
+ * GET  returns the oldest order still waiting for SAP as its CSV (the ID is in X-Correlation-Id and in the file
+ *      name), or the one with ?po=<PO number>. An order stays the answer until its number is posted.
+ * POST takes {"PO_NUMBER":"…","VBELN":"…"} and records the number as the answer to the one order waiting
+ *      under that PO number. Nothing is guessed: no match is a 404, and two orders under one PO number are a 409,
+ *      and in both the answer is kept on file and Operations is told.
+ *
+ * A PO number of exactly ten characters that matches nothing is tried as the start of a longer one, because a
+ * CHAR10 field on the SAP side cuts longer numbers (LEM-26-04417 arrives as LEM-26-044).
+ */
+const WAITING = [{ status: 'SENT_TO_SAP' }, { status: 'FAILED', failureCode: 'NO_RESPONSE_FROM_SAP' }] as const;
+
+sapApiRouter.get('/po', async (req, res, next) => {
+  try {
+    const { po, file } = z
+      .object({ po: z.string().trim().min(1).max(35).optional(), file: z.enum(['H', 'L']).optional() })
+      .parse(req.query);
+    const record = await prisma.pORecord.findFirst({
+      where: {
+        deletedAt: null,
+        status: 'SENT_TO_SAP',
+        ...(po ? { header: { is: { poNumber: { equals: po, mode: 'insensitive' as const } } } } : {}),
+      },
+      orderBy: { sentToSapAt: 'asc' },
+      include: recordWithLines,
+    });
+    if (!record || !record.header) {
+      throw new AppError(404, po ? `No order waiting for SAP has PO number ${po}.` : 'No order is waiting for SAP.', 'NO_ORDER_WAITING');
+    }
+    sendOrderCsv(res, { ...record, header: record.header }, file);
+  } catch (err) {
+    next(err);
+  }
+});
+
+sapApiRouter.post('/po', express.urlencoded({ extended: false, limit: '10kb' }), async (req, res, next) => {
+  try {
+    const fields = squash(req.body) as Record<string, unknown> | undefined;
+    const rawPo = fields && typeof fields === 'object' ? (fields.ponumber ?? fields.ebeln) : undefined;
+    const po = typeof rawPo === 'string' || typeof rawPo === 'number' ? String(rawPo).trim() : '';
+    if (!po || po.length > 35) {
+      throw badRequest('PO_NUMBER is required (up to 35 characters). Send {"PO_NUMBER":"6100000019","VBELN":"4500387184"}.', 'VALIDATION_ERROR');
+    }
+    let soNumber: string;
+    try {
+      soNumber = soNumberFromBody(req.body);
+    } catch (err) {
+      if (err instanceof VbelnError) throw badRequest(err.message, 'VALIDATION_ERROR');
+      throw err;
+    }
+
+    const find = (poNumber: { equals: string; mode: 'insensitive' } | { startsWith: string; mode: 'insensitive' }) =>
+      prisma.pORecord.findMany({
+        where: { deletedAt: null, OR: [...WAITING], header: { is: { poNumber } } },
+        select: { correlationId: true, currentAttempt: true },
+        take: 5,
+      });
+    let matches = await find({ equals: po, mode: 'insensitive' });
+    if (matches.length === 0 && po.length === 10) matches = await find({ startsWith: po, mode: 'insensitive' });
+
+    if (matches.length !== 1) {
+      // Kept on file and Operations told, like an answer for an unknown order ID (FR-10.6).
+      await ingestApiResult({
+        correlationId: `PO#${po}`, attempt: null, outcome: 'SUCCESS', soNumber, errorCode: null, errorMessage: null, sapTimestamp: null,
+      });
+      if (matches.length === 0) {
+        throw new AppError(404, `No order waiting for SAP has PO number ${po}. The answer was kept on file and our operations team is alerted.`, 'UNKNOWN_PO_NUMBER');
+      }
+      throw conflict(`${matches.length} orders waiting for SAP have PO number ${po}, so the answer was not applied. It was kept on file and our operations team is alerted.`, 'AMBIGUOUS_PO_NUMBER', { orders: matches.length });
+    }
+
+    const order = matches[0]!;
+    const outcome = await ingestApiResult({
+      correlationId: order.correlationId, attempt: order.currentAttempt, outcome: 'SUCCESS', soNumber, errorCode: null, errorMessage: null, sapTimestamp: null,
+    });
+    respondTo(res, outcome, order.correlationId);
+  } catch (err) {
+    next(err);
+  }
+});

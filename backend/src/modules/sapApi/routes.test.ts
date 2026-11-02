@@ -53,6 +53,106 @@ beforeEach(() => {
   records = [];
 });
 
+describe('the single address, /po (for a SAP job that can use only one link)', () => {
+  const waiting = (over: Record<string, unknown> = {}) => ({ correlationId: 'PO-AAA', currentAttempt: 1, ...over });
+  const answer = { PO_NUMBER: 'APX-1', VBELN: '0010002504' };
+  const asked = () => ({ correlationId: 'PO-AAA', attempt: 1, outcome: 'SUCCESS', soNumber: '0010002504', errorCode: null, errorMessage: null, sapTimestamp: null });
+
+  it('needs the key, for both methods', async () => {
+    const app = await makeApp();
+    expect((await request(app).get('/sap/po')).status).toBe(401);
+    expect((await request(app).post('/sap/po').send(answer)).status).toBe(401);
+  });
+
+  it('GET returns the oldest waiting order as its CSV, with the order ID in a header', async () => {
+    prismaMock.pORecord.findFirst.mockResolvedValueOnce(record());
+    const res = await get(await makeApp(), '/po');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/csv/);
+    expect(res.headers['x-correlation-id']).toBe('PO-AAA');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="PO_PO-AAA_1.csv"');
+    expect(res.text).toContain('H,PO-AAA,1,APX-1,2026-09-18');
+    const where = prismaMock.pORecord.findFirst.mock.calls.at(-1)![0] as unknown as { where: Record<string, unknown>; orderBy: unknown };
+    expect(where.where).toMatchObject({ status: 'SENT_TO_SAP', deletedAt: null });
+    expect(where.orderBy).toEqual({ sentToSapAt: 'asc' });
+  });
+
+  it('GET ?po= picks the waiting order with that PO number', async () => {
+    prismaMock.pORecord.findFirst.mockResolvedValueOnce(record());
+    await get(await makeApp(), '/po?po=APX-1');
+    const call = prismaMock.pORecord.findFirst.mock.calls.at(-1)![0] as unknown as { where: { header: unknown } };
+    expect(call.where.header).toEqual({ is: { poNumber: { equals: 'APX-1', mode: 'insensitive' } } });
+  });
+
+  it('GET says plainly when nothing is waiting', async () => {
+    prismaMock.pORecord.findFirst.mockResolvedValueOnce(null);
+    const res = await get(await makeApp(), '/po');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NO_ORDER_WAITING');
+  });
+
+  it('POST applies the number to the one order waiting under that PO number', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValueOnce([waiting()]);
+    ingest.mockResolvedValue('applied');
+    const res = await post(await makeApp(), '/po', answer);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ accepted: true, applied: true, outcome: 'applied' });
+    expect(ingest).toHaveBeenCalledWith(asked());
+  });
+
+  it('POST takes the answer in ABAP-style names or as form fields, and the order\'s own attempt', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValue([waiting({ currentAttempt: 3 })]);
+    ingest.mockResolvedValue('applied');
+    const app = await makeApp();
+    expect((await request(app).post('/sap/po').set('X-API-Key', KEY).type('form').send({ po_number: 'APX-1', vbeln: '0010002504' })).status).toBe(200);
+    expect(ingest).toHaveBeenCalledWith({ ...asked(), attempt: 3 });
+    prismaMock.pORecord.findMany.mockImplementation(async () => records);
+  });
+
+  it('POST: a PO number SAP cut to ten characters is tried as the start of a longer one', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([waiting()]);
+    ingest.mockResolvedValue('applied');
+    const res = await post(await makeApp(), '/po', { PO_NUMBER: 'LEM-26-044', VBELN: '0010002504' });
+    expect(res.status).toBe(200);
+    expect(prismaMock.pORecord.findMany).toHaveBeenCalledTimes(2);
+    const second = (prismaMock.pORecord.findMany.mock.calls as unknown as [{ where: { header: unknown } }][])[1]![0];
+    expect(second.where.header).toEqual({ is: { poNumber: { startsWith: 'LEM-26-044', mode: 'insensitive' } } });
+    expect(ingest).toHaveBeenCalledWith(asked());
+  });
+
+  it('POST: no order under that PO number is a 404, kept on file for Operations, nothing applied', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValueOnce([]);
+    ingest.mockResolvedValue('unmatched');
+    const res = await post(await makeApp(), '/po', { PO_NUMBER: 'NO-SUCH-PO-1', VBELN: '0010002504' });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('UNKNOWN_PO_NUMBER');
+    expect(ingest).toHaveBeenCalledTimes(1);
+    expect(ingest).toHaveBeenCalledWith(expect.objectContaining({ correlationId: 'PO#NO-SUCH-PO-1', soNumber: '0010002504' }));
+  });
+
+  it('POST: two orders under one PO number are a 409, never a guess', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValueOnce([waiting(), waiting({ correlationId: 'PO-BBB' })]);
+    ingest.mockResolvedValue('unmatched');
+    const res = await post(await makeApp(), '/po', answer);
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('AMBIGUOUS_PO_NUMBER');
+    expect(ingest).toHaveBeenCalledTimes(1);
+    expect(ingest).toHaveBeenCalledWith(expect.objectContaining({ correlationId: 'PO#APX-1' }));
+  });
+
+  it('POST refuses a missing PO number or a bad sales order number without touching anything', async () => {
+    const app = await makeApp();
+    const noPo = await post(app, '/po', { VBELN: '0010002504' });
+    expect(noPo.status).toBe(400);
+    expect(noPo.body.error.code).toBe('VALIDATION_ERROR');
+    const badSo = await post(app, '/po', { PO_NUMBER: 'APX-1', VBELN: 'sales_order:0010002504' });
+    expect(badSo.status).toBe(400);
+    const none = await post(app, '/po', { PO_NUMBER: 'APX-1' });
+    expect(none.status).toBe(400);
+    expect(ingest).not.toHaveBeenCalled();
+  });
+});
+
 describe('GET /test-files/:name', () => {
   const file = (name: string) => fileURLToPath(new URL(`../../../test-files/${name}`, import.meta.url));
 
