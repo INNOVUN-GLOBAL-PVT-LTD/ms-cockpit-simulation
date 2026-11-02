@@ -110,6 +110,7 @@ POST body:  {"PO_NUMBER":"6100000019","VBELN":"0010002504"}
 
 - The `GET` reply is the CSV file (the order's ID is also in the header `X-Correlation-Id` and in the file name). An order stays the answer until its number is posted. With nothing waiting, the answer is `404 NO_ORDER_WAITING`.
 - The `POST` finds the one order waiting for SAP under that PO number and records the number as its answer, exactly like the short form above (`VBELN` is up to 10 letters or digits; field names may be capitals with underscores; JSON or form fields).
+- The `POST` body may also be the text a SAP job writes from two `CHAR10` fields: the PO number and the Sales Order number joined with nothing between, with an optional `sales_order:` in front (`sales_order:61000000190010002525`). The Sales Order is the last ten characters and the PO number is what comes before them (a PO number shorter than ten characters is padded with spaces and read without them). This is read whatever `Content-Type` is sent, so it does not have to be valid JSON.
 - A PO number of exactly 10 characters that matches nothing is tried as the start of a longer one, because a `CHAR10` field on the SAP side cuts longer numbers.
 - Nothing is guessed. No waiting order under that PO number is `404 UNKNOWN_PO_NUMBER`, and two orders under one PO number are `409 AMBIGUOUS_PO_NUMBER`. In both cases the answer is kept on file and our operations team is alerted, and nothing is applied.
 

@@ -45,6 +45,9 @@ export function createApp() {
   app.use('/api/integration/sap', sapApiAuth);
   // SAP's capture door keeps the body raw, so it has to come before the JSON parser, which rejects anything else.
   app.use('/api/integration/sap/echo', sapCaptureRouter);
+  // The single address takes SAP's answer as JSON, form fields or the plain text its job writes
+  // (sales_order:<PO><SO>), whatever Content-Type it sends, so it reads the body itself.
+  app.use('/api/integration/sap/po', express.raw({ type: () => true, limit: '10kb' }));
   app.use(express.json({ limit: '2mb' }));
   app.use('/api/integration/sap', sapBodyErrors);
 

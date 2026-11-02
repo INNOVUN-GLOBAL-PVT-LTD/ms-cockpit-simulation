@@ -27,6 +27,7 @@ async function makeApp() {
   const { sapApiRouter } = await import('./routes.js');
   const { errorHandler } = await import('../../middleware/error.js');
   const app = express();
+  app.use('/sap/po', express.raw({ type: () => true, limit: '10kb' })); // as in app.ts
   app.use(express.json());
   app.use('/sap', sapApiRouter);
   app.use(errorHandler);
@@ -106,6 +107,34 @@ describe('the single address, /po (for a SAP job that can use only one link)', (
     const app = await makeApp();
     expect((await request(app).post('/sap/po').set('X-API-Key', KEY).type('form').send({ po_number: 'APX-1', vbeln: '0010002504' })).status).toBe(200);
     expect(ingest).toHaveBeenCalledWith({ ...asked(), attempt: 3 });
+    prismaMock.pORecord.findMany.mockImplementation(async () => records);
+  });
+
+  it('POST reads the text SAP\'s job writes, sales_order:<PO 10><SO 10>, even under a JSON Content-Type', async () => {
+    prismaMock.pORecord.findMany.mockResolvedValue([waiting()]);
+    ingest.mockResolvedValue('applied');
+    const app = await makeApp();
+    const send = (body: string) => request(app).post('/sap/po').set('X-API-Key', KEY).set('Content-Type', 'application/json; charset=utf-8').send(body);
+
+    expect((await send('sales_order:61000000190010002525 ')).status).toBe(200);
+    expect(prismaMock.pORecord.findMany.mock.calls.at(-1)).toBeDefined();
+    const where = (prismaMock.pORecord.findMany.mock.calls as unknown as [{ where: { header: unknown } }][]).at(-1)![0].where;
+    expect(where.header).toEqual({ is: { poNumber: { equals: '6100000019', mode: 'insensitive' } } });
+    expect(ingest).toHaveBeenLastCalledWith({ ...asked(), soNumber: '0010002525' });
+
+    // A PO number shorter than ten characters is padded with spaces in a CHAR10, and the prefix is optional.
+    expect((await send('sales_order:NW-884213 0010002526 ')).status).toBe(200);
+    const padded = (prismaMock.pORecord.findMany.mock.calls as unknown as [{ where: { header: unknown } }][]).at(-1)![0].where;
+    expect(padded.header).toEqual({ is: { poNumber: { equals: 'NW-884213', mode: 'insensitive' } } });
+    expect(ingest).toHaveBeenLastCalledWith({ ...asked(), soNumber: '0010002526' });
+    expect((await send('61000000190010002527')).status).toBe(200);
+    expect(ingest).toHaveBeenLastCalledWith({ ...asked(), soNumber: '0010002527' });
+
+    // A body too short to hold both numbers is refused, and nothing is touched.
+    ingest.mockClear();
+    const short = await send('sales_order:0010002525');
+    expect(short.status).toBe(400);
+    expect(ingest).not.toHaveBeenCalled();
     prismaMock.pORecord.findMany.mockImplementation(async () => records);
   });
 
