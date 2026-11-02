@@ -315,9 +315,33 @@ sapApiRouter.get('/po', async (req, res, next) => {
   }
 });
 
-sapApiRouter.post('/po', express.urlencoded({ extended: false, limit: '10kb' }), async (req, res, next) => {
+/**
+ * SAP's answer to /po as fields. It may be JSON, form fields, or the text its job writes: an optional
+ * "sales_order:" and then the PO number (CHAR10, so padded with spaces when shorter) and the Sales Order
+ * number (VBELN, CHAR10) joined with nothing between, as in "sales_order:61000000190010002525". In that
+ * last form the Sales Order is the last ten characters and the PO number is everything before them.
+ */
+function poAnswerFields(body: unknown): unknown {
+  const text = Buffer.isBuffer(body) ? body.toString('utf8') : typeof body === 'string' ? body : null;
+  if (text === null) return body;
+  const t = text.trim();
+  if (t.startsWith('{')) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      throw badRequest('The body starts like JSON but is not valid JSON. Send {"PO_NUMBER":"6100000019","VBELN":"4500387184"}.', 'VALIDATION_ERROR');
+    }
+  }
+  if (/^[^=\s:]+=/.test(t)) return Object.fromEntries(new URLSearchParams(t));
+  const joined = t.replace(/^sales_order\s*[:=]\s*/i, '').trimEnd();
+  if (joined.length > 10) return { PO_NUMBER: joined.slice(0, -10).trim(), VBELN: joined.slice(-10) };
+  return {};
+}
+
+sapApiRouter.post('/po', async (req, res, next) => {
   try {
-    const fields = squash(req.body) as Record<string, unknown> | undefined;
+    const answer = poAnswerFields(req.body);
+    const fields = squash(answer) as Record<string, unknown> | undefined;
     const rawPo = fields && typeof fields === 'object' ? (fields.ponumber ?? fields.ebeln) : undefined;
     const po = typeof rawPo === 'string' || typeof rawPo === 'number' ? String(rawPo).trim() : '';
     if (!po || po.length > 35) {
@@ -325,7 +349,7 @@ sapApiRouter.post('/po', express.urlencoded({ extended: false, limit: '10kb' }),
     }
     let soNumber: string;
     try {
-      soNumber = soNumberFromBody(req.body);
+      soNumber = soNumberFromBody(answer);
     } catch (err) {
       if (err instanceof VbelnError) throw badRequest(err.message, 'VALIDATION_ERROR');
       throw err;
