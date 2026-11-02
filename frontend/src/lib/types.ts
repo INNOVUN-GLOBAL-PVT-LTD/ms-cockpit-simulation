@@ -285,6 +285,22 @@ export interface DashboardData {
   pipeline: Record<string, number>;
 }
 
+/** Why a record is not in the batch (POST /records/readiness, /records/bulk-approve). */
+export interface Hold {
+  code: string;
+  message: string;
+}
+
+export interface Readiness {
+  clean: boolean;
+  holds: Hold[];
+}
+
+export type BulkOutcome =
+  | { id: string; result: 'approved' }
+  | { id: string; result: 'held'; holds: Hold[] }
+  | { id: string; result: 'failed'; code: string; message: string };
+
 export interface WorklistRow {
   id: string;
   correlationId: string;

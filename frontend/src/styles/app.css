@@ -360,6 +360,22 @@ kbd {
 .tab[aria-pressed='true'] { color: var(--ink); border-bottom-color: var(--brand-text); font-weight: 600; }
 .tab[aria-pressed='true'] .n { color: var(--ink); }
 
+/* Approving together: a bar above the list, and a tick column in Needs review. */
+.bulkbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+table.ledger th.pick, table.ledger td.pick { width: 34px; padding-left: 10px; padding-right: 0; }
+table.ledger td.pick input, table.ledger th.pick input { width: 16px; height: 16px; padding: 0; accent-color: var(--brand); cursor: pointer; }
+table.ledger th.pick input:disabled { cursor: not-allowed; }
+.ready { color: var(--sig-ok); font-weight: 500; white-space: nowrap; }
+.held { font-size: 12px; }
+
 /* ----------------------------------------------------------------- ledger --- */
 
 /* Its own scroll pane, so the header can stick to the top of the ledger rather
