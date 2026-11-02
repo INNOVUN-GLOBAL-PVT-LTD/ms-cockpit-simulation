@@ -148,7 +148,7 @@ recordsRouter.post('/:id/publish', async (req, res, next) => {
 
 recordsRouter.delete('/:id', async (req, res, next) => {
   try {
-    await records.deleteDraft(actorOf(req), req.params.id!);
+    await records.deleteRecord(actorOf(req), req.params.id!);
     res.status(204).end();
   } catch (err) {
     next(err);

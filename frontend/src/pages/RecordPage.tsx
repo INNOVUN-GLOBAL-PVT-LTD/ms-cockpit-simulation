@@ -503,6 +503,7 @@ function Actions({
 }) {
   const r = d.record;
   const id = r.id;
+  const reachedSap = ['APPROVED', 'SENT_TO_SAP', 'FAILED', 'SO_CREATED'].includes(r.status);
   const blocked = d.validation.blockingCount > 0;
   const toAccept = d.validation.issues.filter((i) => i.severity === 'WARNING' && !i.acknowledged).length;
   const cannotApprove = busy || blocked || toAccept > 0 || !canApprove || isOwnUpload;
@@ -523,7 +524,7 @@ function Actions({
           <button className="primary" disabled={busy} onClick={() => onAction(() => api.publish(id))}>
             Publish &amp; extract
           </button>
-          <button className="quiet" disabled={busy} onClick={async () => { await api.deleteDraft(id); onDeleted(); }}>
+          <button className="quiet" disabled={busy} onClick={async () => { await api.deleteRecord(id); onDeleted(); }}>
             Delete
           </button>
         </>
@@ -574,6 +575,29 @@ function Actions({
 
       {['NEEDS_REVIEW', 'EXTRACTION_FAILED'].includes(r.status) && (
         <button className="quiet" disabled={busy} onClick={() => onAction(() => api.cancel(id))}>Cancel</button>
+      )}
+
+      {/* Any record can be deleted (it is hidden, never erased: the audit trail stays), except while it is being read. */}
+      {!['DRAFT', 'PUBLISHED', 'PROCESSING'].includes(r.status) && (
+        <button
+          className="quiet"
+          disabled={busy || (reachedSap && !canApprove)}
+          title={
+            reachedSap && !canApprove
+              ? 'Only an approver or administrator can delete a record that has gone to SAP.'
+              : 'Delete this record. It is hidden from every list; its history is kept.'
+          }
+          onClick={async () => {
+            const warning = reachedSap
+              ? 'This record has gone to SAP, which may already have created its Sales Order. Delete it anyway?\n\nIts address for SAP stops working, and a late answer from SAP will be kept on file for Operations.'
+              : 'Delete this record? It is hidden from every list; its history is kept.';
+            if (!window.confirm(warning)) return;
+            await api.deleteRecord(id);
+            onDeleted();
+          }}
+        >
+          Delete
+        </button>
       )}
     </div>
   );
