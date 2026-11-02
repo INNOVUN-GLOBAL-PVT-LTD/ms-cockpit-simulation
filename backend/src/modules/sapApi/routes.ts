@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { Router, type Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db/client.js';
@@ -19,6 +22,7 @@ import { VbelnError, soNumberFromBody } from '../../services/sap/vbeln.js';
  *   GET  /api/integration/sap/orders        the approved orders SAP has not yet answered
  *   GET  /api/integration/sap/orders/:id    one of them, by correlation ID
  *   GET  /api/integration/sap/orders/:id/csv  that order as the CSV file the folder drop writes
+ *   GET  /api/integration/sap/test-files/:name  a fixed test CSV from backend/test-files, bytes unchanged
  *   POST /api/integration/sap/results       SAP's answer: the Sales Order, or why not
  *   POST /api/integration/sap/orders/:id/result  the short form: a success, as just the Sales Order number
  *
@@ -116,6 +120,35 @@ sapApiRouter.get('/orders/:correlationId/csv', async (req, res, next) => {
     res.type('text/csv');
     res.set('Content-Disposition', `attachment; filename="${outboundBaseName(record.correlationId, record.currentAttempt)}${part.suffix}"`);
     res.send(part.content);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * A fixed test file, served with the very bytes it was saved with, so SAP's own program can be tried
+ * against the file its developer wrote (the cockpit cannot write every such file from a PO). Only
+ * .csv files that sit directly in backend/test-files, asked for by a plain name: no folders, no "..".
+ * It is behind the same key and address list as everything else here.
+ */
+const testFilesDir = fileURLToPath(new URL('../../../test-files/', import.meta.url));
+const TEST_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\.csv$/;
+
+sapApiRouter.get('/test-files/:name', async (req, res, next) => {
+  try {
+    const name = req.params.name!;
+    if (!TEST_FILE_NAME.test(name)) throw notFound('No such test file.');
+    let content: Buffer;
+    try {
+      content = await fs.readFile(path.join(testFilesDir, name));
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'EISDIR') throw notFound('No such test file.');
+      throw err;
+    }
+    res.type('text/csv');
+    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(content);
   } catch (err) {
     next(err);
   }

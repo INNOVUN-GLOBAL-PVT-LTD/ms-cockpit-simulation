@@ -57,6 +57,7 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/backend/package.json ./backend/package.json
 COPY --from=build /app/backend/dist ./backend/dist
 COPY --from=build /app/backend/prisma ./backend/prisma
+COPY --from=build /app/backend/test-files ./backend/test-files
 COPY --from=build /app/frontend/dist ./frontend/dist
 COPY docker/start.sh ./docker/start.sh
 

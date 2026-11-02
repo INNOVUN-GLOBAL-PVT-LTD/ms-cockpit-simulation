@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,6 +51,37 @@ const record = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   records = [];
+});
+
+describe('GET /test-files/:name', () => {
+  const file = (name: string) => fileURLToPath(new URL(`../../../test-files/${name}`, import.meta.url));
+
+  it('needs the key', async () => {
+    const app = await makeApp();
+    expect((await request(app).get('/sap/test-files/SAP_PO_test3.csv')).status).toBe(401);
+  });
+
+  it('serves the SAP team\'s file with the bytes it was saved with', async () => {
+    const app = await makeApp();
+    const res = await get(app, '/test-files/SAP_PO_test3.csv').buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/csv/);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="SAP_PO_test3.csv"');
+    expect(Buffer.compare(res.body as Buffer, readFileSync(file('SAP_PO_test3.csv')))).toBe(0);
+    expect((res.body as Buffer).toString('utf8')).toMatch(/^PO_NUMBER,COMPANY_CODE,DOC_TYPE,/);
+  });
+
+  it('answers 404 for a missing file, another type, and any path trick', async () => {
+    const app = await makeApp();
+    for (const name of ['missing.csv', 'SAP_PO_test3.txt', '..%2fpackage.json', '..%2f..%2fsrc%2fapp.ts', '%2e%2e%2fSAP_PO_test3.csv', 'a%2fb.csv', '.hidden.csv']) {
+      const res = await get(app, `/test-files/${name}`);
+      expect(res.status, name).toBe(404);
+    }
+  });
 });
 
 describe('GET /orders', () => {

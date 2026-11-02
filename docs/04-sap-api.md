@@ -95,6 +95,17 @@ L,PO-9F54…,1,1,MAT-1042,X9,Hex bolt M10x40,4000,EA,0.63,2520.00,2026-10-18,100
 - Lines end with LF. If your job expects Windows line endings (CR+LF), the cockpit can write those instead (`CSV_LINE_ENDING=crlf`): tell us. In the `sap_flat` layout a whole quantity, price or value is written without decimals (`50000`, not `50000.00`).
 - There is no `.done` marker over HTTPS: the file is complete when the response ends. Posting the answer is still `POST /results`, below.
 
+### A fixed test file
+
+`GET /test-files/{name}.csv` returns a test file the SAP team gave us, exactly as it was saved (same bytes, so a Windows or Unix line ending is kept). It is for trying your own program against the file you wrote, because the cockpit cannot write every such file from a PO. It needs the key like every other address here. Only `.csv` files kept in the cockpit's `backend/test-files` folder are served, by a plain name, and anything else is `404`.
+
+```
+GET /api/integration/sap/test-files/SAP_PO_test3.csv
+X-API-Key: <key>
+
+200 text/csv    Content-Disposition: attachment; filename="SAP_PO_test3.csv"
+```
+
 ## 3. Post the answer
 
 `POST /results` — one call per order.
