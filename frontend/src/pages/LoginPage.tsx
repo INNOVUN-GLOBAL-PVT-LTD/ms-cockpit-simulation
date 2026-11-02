@@ -11,11 +11,10 @@ const ACCOUNTS = [
 
 /** It genuinely is a sequence, so it is numbered. */
 const STEPS = [
-  { what: 'A customer purchase order arrives as a PDF', how: 'upload' },
-  { what: 'The model reads it, field by field', how: 'confidence per field' },
-  { what: 'A person checks the reading and approves', how: 'separate approver', hot: true },
-  { what: 'A CSV lands in the folder SAP watches', how: 'atomic write' },
-  { what: 'SAP writes back the Sales Order number', how: 'matched on correlation id' },
+  { what: 'Upload the customer’s purchase order as a PDF' },
+  { what: 'Check the details read from it' },
+  { what: 'A second person approves it', hot: true },
+  { what: 'SAP creates the Sales Order and returns its number' },
 ];
 
 export function LoginPage() {
@@ -41,18 +40,21 @@ export function LoginPage() {
   return (
     <div className="login">
       <aside className="login-left">
-        <div className="brand">
-          <span className="brand-name">PO-to-SO Cockpit</span>
-          <span className="brand-sub">S/4HANA</span>
+        <div>
+          <img className="login-logo" src="/millennium-logo.png" alt="Millennium Semiconductors" />
+          <div className="login-product">
+            <span className="brand-name">PO-to-SO Cockpit</span>
+            <span className="brand-sub">S/4HANA</span>
+          </div>
         </div>
 
         <div>
           <h1>
-            A machine reads it. <em>A person signs it off.</em>
+            From customer PO to <em>SAP Sales Order</em>
           </h1>
           <p className="lede">
-            Five steps sit between a customer&rsquo;s purchase order and a Sales Order in S/4HANA.
-            Step three is a human, and it is not optional — which is the whole reason this exists.
+            Upload a purchase order, check the details read from it, and approve. The Sales Order
+            is then created in SAP S/4HANA.
           </p>
 
           <ol className="steps">
@@ -60,13 +62,15 @@ export function LoginPage() {
               <li key={s.what} className={`step ${s.hot ? 'hot' : ''}`}>
                 <span className="no">{String(i + 1).padStart(2, '0')}</span>
                 <span className="what">{s.what}</span>
-                <span className="how">{s.how}</span>
               </li>
             ))}
           </ol>
         </div>
 
-        <p className="cap">Milestone 1 — the lifecycle runs end to end.</p>
+        <p className="cap login-foot">
+          <span>Millennium Semiconductors</span>
+          <a href="https://www.millenniumsemi.com/" target="_blank" rel="noreferrer">millenniumsemi.com</a>
+        </p>
       </aside>
 
       <div className="login-right">

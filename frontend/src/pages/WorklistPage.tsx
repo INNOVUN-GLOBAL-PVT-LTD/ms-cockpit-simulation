@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { MAX_BATCH, summarise, uploadAndPublishAll, type BatchOutcome } from '../lib/batchUpload';
+import { holdSummary, readyIds, summariseBulk } from '../lib/bulkApprove';
 import { parseDecimal } from '../lib/decimal';
 import { ago } from '../lib/format';
 import { readWorklist, rememberWorklist, writeWorklist, type SortKey, type WorklistState } from '../lib/worklistState';
 import { StatusBadge } from '../components/StatusBadge';
 import { statusTone, toneClass } from '../lib/status';
-import type { POStatus, WorklistRow } from '../lib/types';
+import type { BulkOutcome, POStatus, WorklistRow } from '../lib/types';
 
 /** FR-12.4 — the views people actually work from. */
 const VIEWS: { key: string; label: string; tone: string; statuses?: POStatus[]; mine?: boolean }[] = [
@@ -38,6 +40,9 @@ const keyOf = (r: WorklistRow, k: SortKey): string | number => {
 
 /** Rows fetched per page; the server caps a page at 200. */
 const PAGE_SIZE = 50;
+
+/** The most records the server will assess for a batch in one call. */
+const READINESS_MAX = 100;
 
 export function WorklistPage() {
   // The view, the search and the sort live in the URL, so opening a record and coming back
@@ -152,6 +157,69 @@ export function WorklistPage() {
 
   const onSort = (key: SortKey) =>
     update({ sort: sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: 1 } });
+
+  // Approving from the list. Approvers only, and only in Needs review, where the question
+  // "does this one need looking at?" is the whole point. The server decides what is ready and
+  // checks again when it is asked to approve; this just shows its answer.
+  const { user } = useAuth();
+  const canBulk = (user?.role === 'APPROVER' || user?.role === 'ADMIN') && view === 'review';
+  const reviewIds = useMemo(
+    () => rows.filter((r) => r.status === 'NEEDS_REVIEW').map((r) => r.id).slice(0, READINESS_MAX),
+    [rows],
+  );
+  const readiness = useQuery({
+    queryKey: ['readiness', [...reviewIds].sort().join(',')],
+    queryFn: () => api.readiness(reviewIds),
+    enabled: canBulk && reviewIds.length > 0,
+    refetchInterval: 15000,
+    placeholderData: keepPreviousData,
+  });
+  const verdicts = readiness.data?.readiness;
+  const ready = useMemo(() => readyIds(rows, verdicts), [rows, verdicts]);
+
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // A record that stopped being ready since it was ticked (someone edited it, or sent it back) drops out.
+  const chosen = ready.filter((id) => picked.has(id));
+  const [confirming, setConfirming] = useState(false);
+  const [bulkReport, setBulkReport] = useState<{ outcomes: BulkOutcome[]; labels: Record<string, string> } | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPicked(new Set());
+    setConfirming(false);
+  }, [view, urlQ]);
+  useEffect(() => {
+    if (chosen.length === 0) setConfirming(false);
+  }, [chosen.length]);
+
+  const toggle = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const allReadyPicked = ready.length > 0 && chosen.length === ready.length;
+
+  const bulk = useMutation({
+    mutationFn: (v: { ids: string[]; labels: Record<string, string> }) => api.bulkApprove(v.ids),
+    onSuccess: (res, v) => {
+      setBulkReport({ outcomes: res.outcomes, labels: v.labels });
+      setPicked(new Set());
+    },
+    onError: (err) => setBulkError(err instanceof ApiError ? err.message : 'The batch could not be approved.'),
+    onSettled: () => {
+      setConfirming(false);
+      qc.invalidateQueries({ queryKey: ['records'] });
+      qc.invalidateQueries({ queryKey: ['counts'] });
+      qc.invalidateQueries({ queryKey: ['readiness'] });
+    },
+  });
+  const approveChosen = () => {
+    setBulkError(null);
+    setBulkReport(null);
+    const labels = Object.fromEntries(rows.map((r) => [r.id, r.header?.poNumber ?? r.correlationId]));
+    bulk.mutate({ ids: chosen, labels });
+  };
 
   const sortProps = (key: SortKey, label: string, cls?: string) => (
     <th
@@ -306,6 +374,10 @@ export function WorklistPage() {
         {uploadError && <div className="err" role="alert">{uploadError}</div>}
         {report && <BatchReport outcomes={report} onDismiss={() => setReport(null)} />}
         {exportError && <div className="err" role="alert">{exportError}</div>}
+        {bulkError && <div className="err" role="alert">{bulkError}</div>}
+        {bulkReport && (
+          <BulkReport outcomes={bulkReport.outcomes} labels={bulkReport.labels} onDismiss={() => setBulkReport(null)} />
+        )}
 
         <div className="tabrule" role="group" aria-label="Filter by state">
           <div className="tabs">
@@ -339,6 +411,49 @@ export function WorklistPage() {
           </div>
         </div>
 
+        {canBulk && reviewIds.length > 0 && (
+          <div className="bulkbar" role="region" aria-label="Approve together">
+            {confirming ? (
+              <>
+                <span>
+                  <b>
+                    Approve {chosen.length} purchase order{chosen.length === 1 ? '' : 's'} and send{' '}
+                    {chosen.length === 1 ? 'it' : 'them'} to SAP now?
+                  </b>{' '}
+                  Each one is checked again as it goes.
+                </span>
+                <span className="spacer" />
+                <button className="primary" onClick={approveChosen} disabled={bulk.isPending}>
+                  {bulk.isPending ? 'Approving…' : `Approve ${chosen.length}`}
+                </button>
+                <button className="quiet" onClick={() => setConfirming(false)} disabled={bulk.isPending}>Cancel</button>
+              </>
+            ) : (
+              <>
+                <span className="cap">
+                  {!verdicts
+                    ? 'Checking which can be approved together…'
+                    : ready.length === 0
+                      ? 'None of these can be approved together; each needs a look.'
+                      : `${ready.length} of ${reviewIds.length} have nothing flagged and can be approved together.`}
+                </span>
+                <span className="spacer" />
+                {ready.length > 0 && !allReadyPicked && (
+                  <button className="quiet sm" onClick={() => setPicked(new Set(ready))}>Select all ready</button>
+                )}
+                {chosen.length > 0 && (
+                  <>
+                    <button className="quiet sm" onClick={() => setPicked(new Set())}>Clear</button>
+                    <button className="primary" onClick={() => setConfirming(true)}>
+                      Approve {chosen.length} selected
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {list.isLoading ? (
           <div className="empty">Loading…</div>
         ) : list.isError ? (
@@ -355,12 +470,25 @@ export function WorklistPage() {
             <table className="ledger">
               <thead>
                 <tr>
+                  {canBulk && (
+                    <th className="pick">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all that are ready"
+                        disabled={ready.length === 0}
+                        checked={allReadyPicked}
+                        ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !allReadyPicked; }}
+                        onChange={() => setPicked(allReadyPicked ? new Set() : new Set(ready))}
+                      />
+                    </th>
+                  )}
                   {sortProps('status', 'State')}
                   {sortProps('poNumber', 'PO number')}
                   {sortProps('customer', 'Customer')}
                   {sortProps('lines', 'Lines', 'num')}
                   {sortProps('value', 'Value', 'num')}
                   {sortProps('soNumber', 'SO number')}
+                  {canBulk && <th>Approve together?</th>}
                   <th>Uploaded by</th>
                   <th>Correlation id</th>
                   {sortProps('age', 'Age', 'num')}
@@ -376,9 +504,23 @@ export function WorklistPage() {
                       tabIndex={0}
                       onClick={() => navigate(`/records/${r.id}`)}
                       onKeyDown={(e) => {
+                        // Space on the tick box ticks it; it is not a request to open the record.
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/records/${r.id}`); }
                       }}
                     >
+                      {canBulk && (
+                        <td className="pick" onClick={(e) => e.stopPropagation()}>
+                          {verdicts?.[r.id]?.clean && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r.header?.poNumber ?? r.correlationId}`}
+                              checked={picked.has(r.id)}
+                              onChange={() => toggle(r.id)}
+                            />
+                          )}
+                        </td>
+                      )}
                       <td>
                         <StatusBadge status={r.status} />
                         {r.currentAttempt > 1 && <span className="sub mono">attempt {r.currentAttempt}</span>}
@@ -397,6 +539,21 @@ export function WorklistPage() {
                         )}
                       </td>
                       <td className="mono">{r.soNumber ?? <span className="faint">—</span>}</td>
+                      {canBulk && (
+                        <td>
+                          {verdicts?.[r.id] ? (
+                            verdicts[r.id]!.clean ? (
+                              <span className="ready"><span aria-hidden="true">✓</span> Ready</span>
+                            ) : (
+                              <span className="held muted" title={verdicts[r.id]!.holds.map((h) => h.message).join('\n')}>
+                                {holdSummary(verdicts[r.id]!)}
+                              </span>
+                            )
+                          ) : (
+                            <span className="faint">…</span>
+                          )}
+                        </td>
+                      )}
                       <td className="muted">{r.uploadedBy.name}</td>
                       <td className="mono faint" title={r.correlationId}>{r.correlationId.slice(0, 11)}…</td>
                       <td className="num muted tnum">{ago(r.statusChangedAt)}</td>
@@ -426,6 +583,38 @@ export function WorklistPage() {
             </>
           )}
         </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What became of each record in an approve-together. The ones that went through are a count;
+ * anything left behind is named with the reason and a way to open it.
+ */
+function BulkReport({
+  outcomes, labels, onDismiss,
+}: { outcomes: BulkOutcome[]; labels: Record<string, string>; onDismiss: () => void }) {
+  const s = summariseBulk(outcomes);
+  const parts = [
+    s.approved > 0 && `${s.approved} approved and sent to SAP`,
+    s.held > 0 && `${s.held} left for review`,
+    s.failed > 0 && `${s.failed} could not be approved`,
+  ].filter(Boolean);
+  const left = outcomes.filter((o) => o.result !== 'approved');
+  return (
+    <div className={`notice ${left.length > 0 ? 't-warn' : 't-ok'}`} role="status" style={{ marginTop: 12 }}>
+      <b>{parts.join(' · ')}</b>
+      {s.approved > 0 && <span>SAP will report each Sales Order number back; they appear under SO created.</span>}
+      {left.map((o) => (
+        <span key={o.id}>
+          <b>{labels[o.id] ?? o.id}</b> &mdash;{' '}
+          {o.result === 'held' ? o.holds.map((h) => h.message).join('; ') : o.result === 'failed' ? o.message : ''}{' '}
+          <Link to={`/records/${o.id}`}>Open</Link>
+        </span>
+      ))}
+      <div>
+        <button className="quiet sm" onClick={onDismiss}>Dismiss</button>
       </div>
     </div>
   );

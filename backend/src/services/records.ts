@@ -31,7 +31,7 @@ export interface Actor {
   name: string;
 }
 
-const canApprove = (role: Role) => role === 'APPROVER' || role === 'ADMIN';
+export const canApprove = (role: Role) => role === 'APPROVER' || role === 'ADMIN';
 
 // ---------------------------------------------------------------- FR-1 upload
 

@@ -7,6 +7,7 @@ import { HEADER_FIELDS, LINE_FIELDS } from '../../domain/types.js';
 import { STATUS_LABELS, TRANSITIONS } from '../../domain/status.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
+import * as bulkApprove from '../../services/bulkApprove.js';
 import * as records from '../../services/records.js';
 import { lineParamsSchema, listQuerySchema } from './query.js';
 import { loadDocumentContent } from '../../services/storage.js';
@@ -67,6 +68,28 @@ recordsRouter.get('/', async (req, res, next) => {
 recordsRouter.get('/counts', async (_req, res, next) => {
   try {
     res.json(await records.statusCounts());
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---- bulk approval --------------------------------------------------------
+// Declared before the /:id routes so "readiness" is never read as a record id.
+
+/** Which of these records could go in a batch, and why not for the ones that could not. */
+recordsRouter.post('/readiness', async (req, res, next) => {
+  try {
+    const { ids } = z.object({ ids: z.array(z.string().min(1).max(64)).max(100) }).parse(req.body);
+    res.json({ readiness: await bulkApprove.assessRecords(actorOf(req), ids) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+recordsRouter.post('/bulk-approve', async (req, res, next) => {
+  try {
+    const { ids } = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(50) }).parse(req.body);
+    res.json({ outcomes: await bulkApprove.approveMany(actorOf(req), ids) });
   } catch (err) {
     next(err);
   }

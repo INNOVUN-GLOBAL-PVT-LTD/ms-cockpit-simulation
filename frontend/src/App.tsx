@@ -20,8 +20,11 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand">
-          <span className="brand-name">PO-to-SO Cockpit</span>
-          <span className="brand-sub">S/4HANA</span>
+          <img className="brand-logo" src="/millennium-logo.png" alt="Millennium Semiconductors" />
+          <span className="brand-product">
+            <span className="brand-name">PO-to-SO Cockpit</span>
+            <span className="brand-sub">S/4HANA</span>
+          </span>
         </Link>
         <nav className="nav" aria-label="Main">
           <NavLink to="/" end>Worklist</NavLink>

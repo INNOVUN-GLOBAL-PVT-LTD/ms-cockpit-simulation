@@ -1,11 +1,13 @@
 import type { UploadResult } from './batchUpload';
 import type {
   AuthUser,
+  BulkOutcome,
   ChannelStatus,
   DashboardData,
   Inbox,
   NotificationKind,
   NotificationPreference,
+  Readiness,
   RecordDetail,
   SapLogCall,
   SapLogState,
@@ -167,6 +169,20 @@ export const api = {
     }),
 
   approve: (id: string) => request<RecordDetail>(`/records/${id}/approve`, { method: 'POST' }),
+
+  /** Which of these records could be approved in a batch, and why not for the rest. Approvers only. */
+  readiness: (ids: string[]) =>
+    request<{ readiness: Record<string, Readiness> }>('/records/readiness', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+
+  /** Approves the clean ones among `ids`; the server decides, and reports what became of each. */
+  bulkApprove: (ids: string[]) =>
+    request<{ outcomes: BulkOutcome[] }>('/records/bulk-approve', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
 
   reject: (id: string, reason: string) =>
     request<RecordDetail>(`/records/${id}/reject`, {
