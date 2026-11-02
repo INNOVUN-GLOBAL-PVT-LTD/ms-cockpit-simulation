@@ -187,7 +187,7 @@ export const api = {
       body: JSON.stringify({ reason }),
     }),
 
-  deleteDraft: (id: string) => request<void>(`/records/${id}`, { method: 'DELETE' }),
+  deleteRecord: (id: string) => request<void>(`/records/${id}`, { method: 'DELETE' }),
 
   sapLog: (id: string) => request<SapLogState>(`/records/${id}/sap-log`),
 
