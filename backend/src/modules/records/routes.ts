@@ -5,10 +5,11 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../db/client.js';
 import { HEADER_FIELDS, LINE_FIELDS } from '../../domain/types.js';
 import { STATUS_LABELS, TRANSITIONS } from '../../domain/status.js';
-import { badRequest, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import * as bulkApprove from '../../services/bulkApprove.js';
 import * as records from '../../services/records.js';
+import { buildSalesOrderPdf, salesOrderFromRecord } from '../../services/salesOrderDocument.js';
 import { lineParamsSchema, listQuerySchema } from './query.js';
 import { loadDocumentContent } from '../../services/storage.js';
 
@@ -140,6 +141,21 @@ recordsRouter.get('/:id/document', async (req, res, next) => {
       `inline; filename="${record.sourceDocument.originalFilename.replace(/"/g, '')}"`,
     );
     res.send(buffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** The Sales Order document, built from the approved record and the number SAP answered with. */
+recordsRouter.get('/:id/sales-order', async (req, res, next) => {
+  try {
+    const record = await records.getRecordOrThrow(req.params.id!);
+    if (record.status !== 'SO_CREATED' || !record.soNumber) {
+      throw conflict('There is no Sales Order document until SAP has created the order.', 'NO_SALES_ORDER');
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="SO-${record.soNumber.replace(/[^\w-]/g, '')}.pdf"`);
+    res.send(buildSalesOrderPdf(salesOrderFromRecord(record)));
   } catch (err) {
     next(err);
   }
