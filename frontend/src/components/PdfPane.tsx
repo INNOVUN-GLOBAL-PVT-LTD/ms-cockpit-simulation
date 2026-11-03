@@ -10,16 +10,20 @@ import { api } from '../lib/api';
  * pane would add per-field source highlighting (FR-7.4), which needs coordinates the
  * extractor does not return yet.
  */
-export function PdfPane({ recordId, filename }: { recordId: string; filename: string }) {
+export function PdfPane({
+  recordId, filename, kind = 'source',
+}: { recordId: string; filename: string; kind?: 'source' | 'salesOrder' }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const isSo = kind === 'salesOrder';
 
   useEffect(() => {
     let revoked: string | null = null;
     let cancelled = false;
+    setUrl(null);
+    setError(null);
 
-    api
-      .documentUrl(recordId)
+    (isSo ? api.salesOrderUrl(recordId) : api.documentUrl(recordId))
       .then((objectUrl) => {
         if (cancelled) {
           URL.revokeObjectURL(objectUrl);
@@ -32,7 +36,7 @@ export function PdfPane({ recordId, filename }: { recordId: string; filename: st
         setError(
           err instanceof Error && err.message
             ? err.message
-            : 'The source PDF could not be loaded. Try reloading the page.',
+            : `The ${isSo ? 'Sales Order' : 'source'} PDF could not be loaded. Try reloading the page.`,
         ),
       );
 
@@ -40,12 +44,12 @@ export function PdfPane({ recordId, filename }: { recordId: string; filename: st
       cancelled = true;
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [recordId]);
+  }, [recordId, isSo]);
 
   return (
     <div className="doc">
       <div className="doc-bar">
-        <span className="cap">Source</span>
+        <span className="cap">{isSo ? 'Sales order' : 'Source'}</span>
         <span className="mono faint" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={filename}>
           {filename}
         </span>
@@ -55,7 +59,7 @@ export function PdfPane({ recordId, filename }: { recordId: string; filename: st
       {error ? (
         <div className="empty">{error}</div>
       ) : url ? (
-        <iframe src={`${url}#view=FitH`} title="Original purchase order PDF" />
+        <iframe src={`${url}#view=FitH`} title={isSo ? 'Sales Order PDF' : 'Original purchase order PDF'} />
       ) : (
         <div className="empty">Loading document…</div>
       )}

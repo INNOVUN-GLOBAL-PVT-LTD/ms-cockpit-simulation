@@ -43,6 +43,8 @@ export function RecordPage() {
   const [showKeys, setShowKeys] = useState(false);
   const [showAllIssues, setShowAllIssues] = useState(false);
   const [split, setSplit] = useState(42);
+  // Once SAP has created the order there are two documents to look at: the purchase order it came from, then the Sales Order.
+  const [docTab, setDocTab] = useState<'salesOrder' | 'source'>('source');
   const splitRef = useRef<HTMLDivElement>(null);
 
   const detail = useQuery({
@@ -307,7 +309,25 @@ export function RecordPage() {
         <DraftView d={d} />
       ) : r.header ? (
         <div className="split" ref={splitRef} style={{ ['--split' as string]: `${split}%` }}>
-          {r.sourceDocument ? (
+          {r.status === 'SO_CREATED' && r.soNumber ? (
+            <div>
+              <div className="tabs doc-tabs" role="group" aria-label="Document">
+                {r.sourceDocument && (
+                  <button className="tab" aria-pressed={docTab === 'source'} onClick={() => setDocTab('source')}>
+                    Purchase order
+                  </button>
+                )}
+                <button className="tab" aria-pressed={docTab === 'salesOrder' || !r.sourceDocument} onClick={() => setDocTab('salesOrder')}>
+                  Sales order
+                </button>
+              </div>
+              {docTab === 'source' && r.sourceDocument ? (
+                <PdfPane recordId={r.id} filename={r.sourceDocument.originalFilename} />
+              ) : (
+                <PdfPane recordId={r.id} filename={`SO-${r.soNumber}.pdf`} kind="salesOrder" />
+              )}
+            </div>
+          ) : r.sourceDocument ? (
             <PdfPane recordId={r.id} filename={r.sourceDocument.originalFilename} />
           ) : (
             <div />

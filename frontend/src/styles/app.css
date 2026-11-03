@@ -503,6 +503,8 @@ table.ledger tbody tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--t
 }
 .split-handle:hover::before, .split-handle:active::before { background: var(--brand-text); }
 
+/* Two documents on one record: the Sales Order and the purchase order it came from. */
+.doc-tabs { margin-bottom: 8px; }
 .doc { position: sticky; top: calc(var(--bar-h) + 10px); border: 1px solid var(--rule-strong); background: var(--sheet); }
 .doc-bar { display: flex; align-items: baseline; gap: 9px; padding: 7px 10px; border-bottom: 1px solid var(--rule); font-size: 11.5px; }
 .doc iframe { width: 100%; height: min(76vh, 920px); border: 0; display: block; background: var(--wash); }
