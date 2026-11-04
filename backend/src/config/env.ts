@@ -51,6 +51,14 @@ const schema = z.object({
   // Below 1 is a demo setting (0.6 = 40% lower), because SAP's answer carries no prices of its own.
   SO_DOC_PRICE_FACTOR: num(1).refine((v) => v > 0, 'must be above 0'),
 
+  // The company block, tax numbers and terms printed on the Sales Order document. Lines are separated by "|".
+  // Anything left empty is left off the document; nothing is invented.
+  SELLER_NAME: z.string().default('Millennium Semiconductors'),
+  SELLER_ADDRESS: z.string().default(''),
+  SELLER_CONTACT: z.string().default(''),
+  SELLER_TAX_IDS: z.string().default(''),
+  SO_TERMS: z.string().default(''),
+
   // FR-9 / FR-10 integration — IC-10: paths are configuration, never hard-coded
   INTEGRATION_ROOT: z.string().default('./integration'),
   COMPLETENESS_CONVENTION: z.enum(['rename', 'done_marker']).default('done_marker'),

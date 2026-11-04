@@ -9,7 +9,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import * as bulkApprove from '../../services/bulkApprove.js';
 import * as records from '../../services/records.js';
-import { buildSalesOrderPdf, salesOrderFromRecord } from '../../services/salesOrderDocument.js';
+import { buildSalesOrderPdf, salesOrderFromRecord, salesOrderOptions } from '../../services/salesOrderDocument.js';
 import { lineParamsSchema, listQuerySchema } from './query.js';
 import { loadDocumentContent } from '../../services/storage.js';
 
@@ -36,8 +36,14 @@ const actorOf = (req: Parameters<Parameters<Router['get']>[1]>[0]) => ({
 async function detailResponse(id: string) {
   const detail = await records.getRecordDetail(id);
   const contentHash = detail.record.sourceDocument?.contentHash;
+  // Once SAP has created the order: what the Sales Order document says it is worth.
+  const so =
+    detail.record.status === 'SO_CREATED' && detail.record.soNumber
+      ? salesOrderFromRecord(detail.record, salesOrderOptions(env))
+      : null;
   return {
     ...detail,
+    salesOrder: so && { value: so.total, currency: so.currency, priceNote: so.priceNote },
     duplicates: await records.findPoNumberDuplicates(id),
     // Same bytes as another live record (FR-3.4). Upload already reported this, but the
     // UI navigates away from that response; carrying it on the record is what lets the
@@ -155,7 +161,7 @@ recordsRouter.get('/:id/sales-order', async (req, res, next) => {
     }
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="SO-${record.soNumber.replace(/[^\w-]/g, '')}.pdf"`);
-    res.send(buildSalesOrderPdf(salesOrderFromRecord(record, { priceFactor: env.SO_DOC_PRICE_FACTOR })));
+    res.send(buildSalesOrderPdf(salesOrderFromRecord(record, salesOrderOptions(env))));
   } catch (err) {
     next(err);
   }

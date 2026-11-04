@@ -199,6 +199,8 @@ export interface RecordDetail {
   sentBack?: { reason: string; by: string; at: string } | null;
   /** Sales Orders SAP reports creating that this record is not linked to (a late or superseded answer). */
   unlinkedOrders?: { soNumber: string; attempt: number | null; ingestedAt: string; sapTimestamp: string | null }[];
+  /** Set once SAP has created the order: the value its Sales Order document shows. */
+  salesOrder?: { value: string; currency: string; priceNote: string } | null;
   allowedTransitions: POStatus[];
   statusLabel: string;
 }
