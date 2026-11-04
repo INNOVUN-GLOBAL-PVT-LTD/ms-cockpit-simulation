@@ -705,6 +705,11 @@ function Notices({ d }: { d: RecordDetail }) {
       {r.status === 'SO_CREATED' && (
         <div className="notice t-ok">
           <b>Sales Order {r.soNumber} created in SAP</b>
+          {d.salesOrder && (
+            <span>
+              <b>Sales Order value:</b> <span className="tnum">{d.salesOrder.currency} {d.salesOrder.value}</span>
+            </span>
+          )}
           <span>The source PDF, the approved data and the full audit trail are retained.</span>
         </div>
       )}

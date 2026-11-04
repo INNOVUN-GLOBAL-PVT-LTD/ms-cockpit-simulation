@@ -24,9 +24,13 @@ export function textWidth(s: string, size: number, bold = false): number {
 export interface TextOptions {
   size?: number;
   bold?: boolean;
-  /** `right` puts the end of the text at `x`. */
-  align?: 'left' | 'right';
+  /** `right` puts the end of the text at `x`; `center` puts the middle of it there. */
+  align?: 'left' | 'right' | 'center';
 }
+
+/** "#rrggbb" as the three 0-1 numbers a PDF colour operator takes. */
+const rgb = (hex: string) =>
+  [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
 
 export class TextPdf {
   private pages: string[][] = [[]];
@@ -41,15 +45,31 @@ export class TextPdf {
 
   /** `top` is measured down from the top edge of the page, in points. */
   text(s: string, x: number, top: number, { size = 10, bold = false, align = 'left' }: TextOptions = {}): void {
-    const left = align === 'right' ? x - textWidth(s, size, bold) : x;
+    const w = textWidth(s, size, bold);
+    const left = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
     this.pages[this.pages.length - 1]!.push(
-      `BT /${bold ? 'F2' : 'F1'} ${size} Tf ${left.toFixed(1)} ${(PAGE.height - top).toFixed(1)} Td (${esc(s)}) Tj ET`,
+      `0 0 0 rg BT /${bold ? 'F2' : 'F1'} ${size} Tf ${left.toFixed(1)} ${(PAGE.height - top).toFixed(1)} Td (${esc(s)}) Tj ET`,
     );
   }
 
   rule(top: number, { x1 = 56, x2 = 539, width = 0.5 } = {}): void {
     const y = (PAGE.height - top).toFixed(1);
     this.pages[this.pages.length - 1]!.push(`${width} w ${x1} ${y} m ${x2} ${y} l S`);
+  }
+
+  /** A straight line between two points, `top` measured down from the top edge. */
+  line(x1: number, top1: number, x2: number, top2: number, { width = 0.5, color = '#555555' } = {}): void {
+    this.pages[this.pages.length - 1]!.push(
+      `${rgb(color)} RG ${width} w ${x1} ${(PAGE.height - top1).toFixed(1)} m ${x2} ${(PAGE.height - top2).toFixed(1)} l S`,
+    );
+  }
+
+  /** A box, filled and/or outlined. `top` is its top edge, measured down from the top of the page. */
+  box(x: number, top: number, w: number, h: number, { fill, stroke = '#555555', width = 0.8 }: { fill?: string; stroke?: string | null; width?: number } = {}): void {
+    const y = (PAGE.height - top - h).toFixed(1);
+    const ops = this.pages[this.pages.length - 1]!;
+    if (fill) ops.push(`${rgb(fill)} rg ${x} ${y} ${w} ${h} re f`);
+    if (stroke) ops.push(`${rgb(stroke)} RG ${width} w ${x} ${y} ${w} ${h} re S`);
   }
 
   build(): Buffer {
