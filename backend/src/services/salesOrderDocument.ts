@@ -37,6 +37,8 @@ export interface SalesOrderDoc {
   incoterms: string;
   lines: SalesOrderLine[];
   total: string;
+  /** Printed under the order when the prices are not the PO's own; empty when they are. */
+  priceNote: string;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -47,6 +49,13 @@ export function money(raw: string | null | undefined): string {
   const n = parseDecimal(raw);
   if (n == null) return (raw ?? '').trim();
   return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** The same figure at `factor` of its size, to the cent; as it was read when it is not a number. */
+function scaled(raw: string | null | undefined, factor: number): string {
+  const n = parseDecimal(raw);
+  if (n == null || factor === 1) return money(raw);
+  return (Math.round(n * factor * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function wrap(text: string, max: number): string[] {
@@ -66,11 +75,20 @@ function wrap(text: string, max: number): string[] {
   return out;
 }
 
-export function salesOrderFromRecord(record: {
-  soNumber: string | null;
-  statusChangedAt: Date;
-  header: (POHeader & { lineItems: POLineItem[] }) | null;
-}): SalesOrderDoc {
+/**
+ * SAP's answer carries only the order number, so the cockpit has no SAP prices to print and
+ * uses the PO's. `priceFactor` is a demo setting for showing SAP pricing the order differently:
+ * 0.6 prints every price and value at 60% of the PO's (40% lower), and the document says so.
+ * Quantities are never changed.
+ */
+export function salesOrderFromRecord(
+  record: {
+    soNumber: string | null;
+    statusChangedAt: Date;
+    header: (POHeader & { lineItems: POLineItem[] }) | null;
+  },
+  { priceFactor = 1 }: { priceFactor?: number } = {},
+): SalesOrderDoc {
   const h = record.header;
   const lines: SalesOrderLine[] = [...(h?.lineItems ?? [])]
     .sort((a, b) => a.lineNumber - b.lineNumber)
@@ -81,8 +99,8 @@ export function salesOrderFromRecord(record: {
       description: l.description ?? '',
       qty: (l.quantity ?? '').trim(),
       uom: l.uom ?? '',
-      price: money(l.unitPrice),
-      value: money(l.lineNetValue),
+      price: scaled(l.unitPrice, priceFactor),
+      value: scaled(l.lineNetValue, priceFactor),
       plant: l.plant ?? '',
       delivery: l.deliveryDate ?? '',
     }));
@@ -90,8 +108,8 @@ export function salesOrderFromRecord(record: {
   // The total is the sum of the lines when every line reads as a number; otherwise the PO's own total.
   const values = (h?.lineItems ?? []).map((l) => parseDecimal(l.lineNetValue));
   const total = values.length > 0 && values.every((v) => v != null)
-    ? money(String(values.reduce((a, b) => a! + b!, 0)))
-    : money(h?.poTotalValue);
+    ? scaled(String(values.reduce((a, b) => a! + b!, 0)), priceFactor)
+    : scaled(h?.poTotalValue, priceFactor);
 
   return {
     soNumber: record.soNumber ?? '',
@@ -106,6 +124,10 @@ export function salesOrderFromRecord(record: {
     incoterms: h?.incoterms ?? '',
     lines,
     total,
+    priceNote:
+      priceFactor === 1
+        ? ''
+        : `Demo pricing: net prices and values are ${Math.round(priceFactor * 1000) / 10}% of those on the customer's purchase order.`,
   };
 }
 
@@ -200,5 +222,6 @@ export function buildSalesOrderPdf(so: SalesOrderDoc): Buffer {
 
   pdf.text(`Please quote Sales Order ${so.soNumber} on all correspondence and delivery queries.`, 56, top + 52, { size: 8 });
   pdf.text('Prepared from the approved purchase order. The Sales Order number was issued by SAP.', 56, top + 64, { size: 8 });
+  if (so.priceNote) pdf.text(so.priceNote, 56, top + 76, { size: 8 });
   return pdf.build();
 }

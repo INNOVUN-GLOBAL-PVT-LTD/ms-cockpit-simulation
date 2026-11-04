@@ -52,6 +52,44 @@ describe('the Sales Order document, from a record', () => {
   });
 });
 
+describe('the demo price factor', () => {
+  const lower = (f: number, h = header()) => salesOrderFromRecord(record(h), { priceFactor: f });
+
+  it('prints the PO\'s own prices when the factor is 1, and says nothing about it', () => {
+    const so = lower(1);
+    expect([so.lines[0]!.price, so.lines[0]!.value, so.total]).toEqual(['50,000.00', '50,000.00', '50,000.00']);
+    expect(so.priceNote).toBe('');
+  });
+
+  it('prints every price, value and the total 40% lower at 0.6, and leaves the quantity alone', () => {
+    const so = lower(0.6, header([line(1), line(2, { quantity: '40', unitPrice: '500', lineNetValue: '20,000.00' })]));
+    expect(so.lines.map((l) => [l.qty, l.price, l.value])).toEqual([
+      ['100', '30,000.00', '30,000.00'],
+      ['40', '300.00', '12,000.00'],
+    ]);
+    expect(so.total).toBe('42,000.00');
+  });
+
+  it('rounds to the cent', () => {
+    expect(lower(0.6, header([line(1, { unitPrice: '10.05', lineNetValue: '10.05' })])).lines[0]!.price).toBe('6.03');
+  });
+
+  it('scales the PO total when the lines cannot be added, and leaves a figure it cannot read as it was', () => {
+    const bad = header([line(1, { lineNetValue: 'n/a', unitPrice: 'on request' })], { poTotalValue: '1,000.00' });
+    const so = lower(0.6, bad);
+    expect(so.total).toBe('600.00');
+    expect(so.lines[0]!.price).toBe('on request');
+  });
+
+  it('says on the document that the prices are not the PO\'s', () => {
+    const so = lower(0.6);
+    expect(so.priceNote).toBe("Demo pricing: net prices and values are 60% of those on the customer's purchase order.");
+    const t = textOf(buildSalesOrderPdf(so));
+    expect(t).toContain('Demo pricing');
+    expect(t).toContain('INR 30,000.00');
+  });
+});
+
 describe('the Sales Order PDF', () => {
   const doc = (over: Partial<SalesOrderDoc> = {}): SalesOrderDoc => ({ ...salesOrderFromRecord(record()), ...over });
 

@@ -155,7 +155,7 @@ recordsRouter.get('/:id/sales-order', async (req, res, next) => {
     }
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="SO-${record.soNumber.replace(/[^\w-]/g, '')}.pdf"`);
-    res.send(buildSalesOrderPdf(salesOrderFromRecord(record)));
+    res.send(buildSalesOrderPdf(salesOrderFromRecord(record, { priceFactor: env.SO_DOC_PRICE_FACTOR })));
   } catch (err) {
     next(err);
   }

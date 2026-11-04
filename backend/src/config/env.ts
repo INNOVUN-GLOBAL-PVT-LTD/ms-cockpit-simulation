@@ -47,6 +47,10 @@ const schema = z.object({
   // FR-3.4 (OQ-02) — duplicate policy: warn | block
   DUPLICATE_POLICY: z.enum(['warn', 'block']).default('warn'),
 
+  // The Sales Order document's prices as a share of the customer's PO prices: 1 is the same as the PO.
+  // Below 1 is a demo setting (0.6 = 40% lower), because SAP's answer carries no prices of its own.
+  SO_DOC_PRICE_FACTOR: num(1).refine((v) => v > 0, 'must be above 0'),
+
   // FR-9 / FR-10 integration — IC-10: paths are configuration, never hard-coded
   INTEGRATION_ROOT: z.string().default('./integration'),
   COMPLETENESS_CONVENTION: z.enum(['rename', 'done_marker']).default('done_marker'),
