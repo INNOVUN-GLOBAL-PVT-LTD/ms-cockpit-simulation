@@ -314,6 +314,8 @@ export interface WorklistRow {
   createdAt: string;
   uploadedBy: { id: string; name: string };
   sourceDocument: { originalFilename: string; pageCount: number | null } | null;
+  /** What the Sales Order is worth, once SAP has created it. */
+  salesOrder?: { value: string; currency: string } | null;
   header: {
     poNumber: string | null;
     customerName: string | null;

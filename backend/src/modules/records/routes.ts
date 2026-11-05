@@ -9,7 +9,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
 import * as bulkApprove from '../../services/bulkApprove.js';
 import * as records from '../../services/records.js';
-import { buildSalesOrderPdf, salesOrderFromRecord, salesOrderOptions } from '../../services/salesOrderDocument.js';
+import { buildSalesOrderPdf, salesOrderFromRecord, salesOrderOptions, salesOrderValue } from '../../services/salesOrderDocument.js';
 import { lineParamsSchema, listQuerySchema } from './query.js';
 import { loadDocumentContent } from '../../services/storage.js';
 
@@ -66,7 +66,16 @@ recordsRouter.get('/', async (req, res, next) => {
       take: query.take,
       skip: query.skip,
     });
-    res.json(result);
+    // Once SAP has created the order, each row says what the Sales Order is worth (the figure on its document).
+    const { priceFactor } = salesOrderOptions(env);
+    res.json({
+      ...result,
+      rows: result.rows.map(({ header, ...row }) => ({
+        ...row,
+        header: header && (({ lineItems: _lines, ...rest }) => rest)(header),
+        salesOrder: row.status === 'SO_CREATED' && row.soNumber ? salesOrderValue(header, priceFactor) : null,
+      })),
+    });
   } catch (err) {
     next(err);
   }
