@@ -192,7 +192,7 @@ function Body({ d }: { d: DashboardData }) {
         <summary>How &ldquo;time saved&rdquo; is worked out</summary>
         <p>
           It is an estimate, not a stopwatch reading, and the other figures here are counted from the audit trail. For every PO
-          a person approved, the cockpit takes the time to key it into SAP by hand ({d.minutesSaved.assumptions.manualMinutesPerPo} min
+          a person approved, the Business Command Centre takes the time to key it into SAP by hand ({d.minutesSaved.assumptions.manualMinutesPerPo} min
           plus {d.minutesSaved.assumptions.manualMinutesPerLine} min per line) and subtracts the time to check it here (
           {d.minutesSaved.assumptions.reviewMinutesPerPo} min plus {d.minutesSaved.assumptions.reviewMinutesPerLine} min per line, and{' '}
           {d.minutesSaved.assumptions.minutesPerCorrection} min for each field corrected). The differences are added up. Replace

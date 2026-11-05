@@ -43,7 +43,7 @@ export function LoginPage() {
         <div>
           <img className="login-logo" src="/millennium-logo.png" alt="Millennium Semiconductors" />
           <div className="login-product">
-            <span className="brand-name">PO-to-SO Cockpit</span>
+            <span className="brand-name">Business Command Centre</span>
             <span className="brand-sub">S/4HANA</span>
           </div>
         </div>

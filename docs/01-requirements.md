@@ -1,4 +1,4 @@
-# Requirements Specification — PO-to-SO Automation Cockpit
+# Requirements Specification — Business Command Centre
 
 | Field | Value |
 |---|---|
@@ -16,9 +16,9 @@
 
 ### 1.1 Objective
 
-Build a **cockpit application** that turns inbound Purchase Order (PO) PDFs into Sales Orders (SO) in SAP S/4HANA with minimal manual data entry, while keeping a mandatory human checkpoint before anything reaches SAP.
+Build a **Business Command Centre application** that turns inbound Purchase Order (PO) PDFs into Sales Orders (SO) in SAP S/4HANA with minimal manual data entry, while keeping a mandatory human checkpoint before anything reaches SAP.
 
-A user uploads a PO PDF. The system extracts structured data from it via OCR (Gemini API), presents the extraction for human review and correction, and on approval hands the data to SAP through an existing folder-drop integration. SAP creates the Sales Order and writes back a result, which the cockpit matches to the originating record and surfaces to the user.
+A user uploads a PO PDF. The system extracts structured data from it via OCR (Gemini API), presents the extraction for human review and correction, and on approval hands the data to SAP through an existing folder-drop integration. SAP creates the Sales Order and writes back a result, which the Business Command Centre matches to the originating record and surfaces to the user.
 
 ### 1.2 Problem statement
 
@@ -73,10 +73,10 @@ Every requirement in this document that creates friction (the review screen, the
 | ID | Assumption | Risk if false |
 |---|---|---|
 | A-01 | The SAP-side polling job already exists and functions. | Integration scope expands significantly. |
-| A-02 | The cockpit and the SAP job can both reach a shared filesystem/network share. | Integration mechanism must be redesigned. |
+| A-02 | The Business Command Centre and the SAP job can both reach a shared filesystem/network share. | Integration mechanism must be redesigned. |
 | A-03 | The SAP job writes a result file back for every input file, success or failure. | Records stall in `SENT_TO_SAP` forever; a timeout policy becomes mandatory (see `FR-9.5`). |
 | A-04 | POs are text-bearing or scan-quality PDFs legible to a vision model. | Extraction quality drops; manual entry fallback needed (`FR-5.7`). |
-| A-05 | Master data (materials, customers) is readable by the cockpit in some form (API, replica, or periodic export). | `FR-6` validation degrades to format-only checks. |
+| A-05 | Master data (materials, customers) is readable by the Business Command Centre in some form (API, replica, or periodic export). | `FR-6` validation degrades to format-only checks. |
 | A-06 | One PO PDF results in exactly one Sales Order. | Split/merge logic required — a substantial scope addition. |
 
 ---
@@ -87,14 +87,14 @@ Every requirement in this document that creates friction (the review screen, the
 |---|---|
 | **PO** | Purchase Order — the document a customer sends us. |
 | **SO** | Sales Order — the SAP S/4HANA document we create in response. |
-| **PO Record** | The cockpit's internal entity representing one uploaded PO PDF and all derived data. |
-| **Correlation ID** | The immutable internal identifier that links a cockpit record → outbound CSV → SAP result file. |
+| **PO Record** | The Business Command Centre's internal entity representing one uploaded PO PDF and all derived data. |
+| **Correlation ID** | The immutable internal identifier that links a Business Command Centre record → outbound CSV → SAP result file. |
 | **Vendor Profile** | A stored configuration (identification hints + extraction prompt + field mappings) for a known customer's PO layout. |
 | **Confidence score** | A per-field 0.0–1.0 value from the extraction step expressing model certainty. |
 | **Low-confidence field** | A field whose confidence falls below the configured threshold, flagged for human attention. |
-| **Folder drop** | The integration pattern: the cockpit writes a file to a watched directory; the SAP job polls and consumes it. |
+| **Folder drop** | The integration pattern: the Business Command Centre writes a file to a watched directory; the SAP job polls and consumes it. |
 | **Done marker** | A sentinel (`.done` file or atomic rename) signalling that a dropped file is complete and safe to read. |
-| **Outbound file** | The CSV (or CSV pair) written by the cockpit for SAP to consume. |
+| **Outbound file** | The CSV (or CSV pair) written by the Business Command Centre for SAP to consume. |
 | **Result file** | The file SAP writes back reporting success (with SO number) or failure (with reason). |
 | **SoD** | Segregation of Duties — the control that the approver differs from the uploader. |
 
@@ -365,7 +365,7 @@ Acceptance criteria use EARS phrasing (`WHEN <trigger> THE SYSTEM SHALL <respons
 
 ### FR-8 — Correlation ID
 
-**User story:** As Operations, I want a reliable key linking cockpit records to SAP results, so that results are never matched to the wrong order.
+**User story:** As Operations, I want a reliable key linking Business Command Centre records to SAP results, so that results are never matched to the wrong order.
 
 1. THE SYSTEM SHALL allocate a correlation ID from the **internal record identifier**, never from the vendor's PO number, since vendors reuse PO numbers across time and across vendors.
 2. THE SYSTEM SHALL guarantee the correlation ID is globally unique, immutable for the record's lifetime, and filename-safe (no characters requiring escaping on the target filesystem).
@@ -401,7 +401,7 @@ Acceptance criteria use EARS phrasing (`WHEN <trigger> THE SYSTEM SHALL <respons
 
 ### FR-9.13 — HTTPS exchange with SAP
 
-WHERE the SAP team prefers to call the cockpit rather than poll a folder, THE SYSTEM SHALL offer an HTTPS API with the same content and the same rules as the folder exchange (`docs/04-sap-api.md`): a list of the approved orders SAP has not yet answered, in the CSV's date and number formats; and a call to post a result, which SHALL be handled exactly as a result file is (`FR-10.4` to `FR-10.9`, including a late answer, an answer for a superseded attempt, and reposting the same answer). The API SHALL be off unless a key is configured, SHALL require that key on every call, MAY be limited to listed addresses, SHALL slow down an address that keeps sending wrong keys, and SHALL alert Operations to an answer that matches no order.
+WHERE the SAP team prefers to call the Business Command Centre rather than poll a folder, THE SYSTEM SHALL offer an HTTPS API with the same content and the same rules as the folder exchange (`docs/04-sap-api.md`): a list of the approved orders SAP has not yet answered, in the CSV's date and number formats; and a call to post a result, which SHALL be handled exactly as a result file is (`FR-10.4` to `FR-10.9`, including a late answer, an answer for a superseded attempt, and reposting the same answer). The API SHALL be off unless a key is configured, SHALL require that key on every call, MAY be limited to listed addresses, SHALL slow down an address that keeps sending wrong keys, and SHALL alert Operations to an answer that matches no order.
 
 ---
 
@@ -483,7 +483,7 @@ WHERE the SAP team prefers to call the cockpit rather than poll a folder, THE SY
 
 ### FR-16 — Dashboard
 
-**User story:** As a sponsor, I want one page that says what the cockpit has done, so that its value can be judged on figures rather than on a demonstration.
+**User story:** As a sponsor, I want one page that says what the Business Command Centre has done, so that its value can be judged on figures rather than on a demonstration.
 
 1. THE SYSTEM SHALL show, for the POs uploaded in a chosen period (7, 30, 90 days, or all time): how many were read, approved and turned into Sales Orders; the share of approved POs that needed no edit; what reviewers caught before SAP (send-backs, corrected fields, warnings accepted); what SAP rejected, by error code, and how many of those were since fixed; field accuracy as measured by human corrections; the median time from upload to Sales Order; and a daily throughput chart.
 2. THE SYSTEM SHALL separate what is counted from what is assumed. The one assumed figure, time saved, SHALL be labelled an estimate, SHALL be computed from stated, configurable assumptions, and SHALL show them.
@@ -540,7 +540,7 @@ The design document will specify the physical schema. These are the entities and
 ### 8.1 Mechanism
 
 - `IC-01` — The integration is **folder drop**. This is a fixed constraint; no direct API call to SAP is in scope.
-- `IC-02` — The cockpit writes to the outbound folder and reads from the inbound result folder. It never writes to the result folder except to archive or quarantine (if those live under it).
+- `IC-02` — The Business Command Centre writes to the outbound folder and reads from the inbound result folder. It never writes to the result folder except to archive or quarantine (if those live under it).
 - `IC-03` — File completeness is signalled by either atomic rename or a `.done` marker; the choice is a single configuration value applied consistently (`FR-9.6`).
 - `IC-04` — Both sides must agree on encoding (proposed: **UTF-8**, BOM per SAP's requirement), line endings, delimiter, decimal separator, and date format. Disagreement here is the most likely cause of silent data corruption.
 
@@ -588,16 +588,16 @@ PO_<correlationId>_<attempt>_L.csv    # N rows: line items, each carrying the co
 
 ```
 <root>/
-  outbound/            # cockpit writes here; SAP job polls
+  outbound/            # Business Command Centre writes here; SAP job polls
   outbound/.staging/   # temp files for the rename strategy (same volume)
-  inbound/             # SAP writes result files here; cockpit polls
+  inbound/             # SAP writes result files here; Business Command Centre polls
   inbound/archive/     # processed results, dated
   inbound/quarantine/  # unmatched or unparseable results
 ```
 
 - `IC-10` — Paths SHALL be configuration, never hard-coded (`FR-15.1`).
 - `IC-11` — The staging directory SHALL reside on the same filesystem as `outbound/` (`FR-9.7`).
-- `IC-12` — The SAP job's consumption behaviour (does it delete consumed files, move them, or leave them?) SHALL be documented, because it determines whether the cockpit must avoid filename reuse across attempts.
+- `IC-12` — The SAP job's consumption behaviour (does it delete consumed files, move them, or leave them?) SHALL be documented, because it determines whether the Business Command Centre must avoid filename reuse across attempts.
 
 ---
 
@@ -691,11 +691,11 @@ These must be resolved before or during the design phase. Each is referenced fro
 | `OQ-01` | Can the uploader also approve, or is a separate approver required? Does it vary by PO value? | Determines the role model, the approval UI, and whether a second person is a throughput bottleneck. | `FR-7.11`, `§4` | Business / Finance control | Configurable; **default: separate approver required**, with a value threshold as a possible refinement. |
 | `OQ-02` | How are duplicate POs handled — hard block, warn-and-override, or allow? What defines a duplicate (file hash, PO number + customer, or both)? | Prevents duplicate Sales Orders; vendors legitimately reuse PO numbers. | `FR-3.4`, `FR-3.5` | Business | Warn on both signals; allow override with a mandatory reason; block only on exact file-hash match of a record already `SENT_TO_SAP` or beyond. |
 | `OQ-03` | Exact outbound CSV schema: single file with a record-type marker, or header + lines pair? Exact column names, order, header row, encoding, delimiter, decimal separator, date format. | The SAP job's existing parser defines this; guessing wrong means silent data corruption, not a loud failure. | `FR-9.2`, `FR-9.3`, `§8.2` | SAP team | Implement both behind configuration; confirm before first integration test. |
-| `OQ-04` | How does the SAP job signal that it has finished writing a result file, and how should the cockpit signal completeness of outbound files — `.done` marker or atomic rename? | Determines whether partial reads are possible in either direction. | `FR-9.6`, `FR-10.2`, `IC-03` | SAP team | Atomic rename if same-volume; `.done` marker otherwise. |
+| `OQ-04` | How does the SAP job signal that it has finished writing a result file, and how should the Business Command Centre signal completeness of outbound files — `.done` marker or atomic rename? | Determines whether partial reads are possible in either direction. | `FR-9.6`, `FR-10.2`, `IC-03` | SAP team | Atomic rename if same-volume; `.done` marker otherwise. |
 | `OQ-05` | Exact result-file schema and format (CSV vs JSON), and the SAP error codes that can appear. | Needed for parsing and for the error-code-to-remedy mapping. | `FR-10.3`, `FR-11.2`, `§8.3` | SAP team | CSV matching `§8.3`. |
 | `OQ-06` | Exact folder paths, share protocol, and the service account's permissions on each folder. | Deployment and security configuration. | `§8.4`, `FR-15.1` | Infrastructure | Per `§8.4` layout. |
 | `OQ-07` | Is sending customer PO PDFs to the Gemini API acceptable under data-protection policy? Which region? Any redaction required? | A blocking legal/compliance gate on the core mechanism. | `FR-4.14`, `NFR-3.7` | Legal / Security | Confirm before build; identify an on-prem/regional fallback if refused. |
-| `OQ-08` | How much of the SAP-side polling job can be modified? | If it is modifiable, cleaner conventions (JSON, done markers, richer errors) become available. If fixed, the cockpit adapts entirely. | `FR-9.3`, `IC-03`, `IC-12` | SAP team | Treat as **fixed** until told otherwise. |
+| `OQ-08` | How much of the SAP-side polling job can be modified? | If it is modifiable, cleaner conventions (JSON, done markers, richer errors) become available. If fixed, the Business Command Centre adapts entirely. | `FR-9.3`, `IC-03`, `IC-12` | SAP team | Treat as **fixed** until told otherwise. |
 | `OQ-09` | Expected volume: POs per day, peak concurrency, average line items per PO, number of distinct vendors. | Sizing, cost forecasting for extraction, and whether a queue is needed. | `NFR-1.5` | Business | — |
 | `OQ-10` | Retention period for PDFs, extracted data, and audit events. | Legal/tax requirement; drives storage cost. | `NFR-7.1` | Legal / Finance | 7 years. |
 | `OQ-11` | Is master data (materials, customers, UOM) reachable for validation, and by what means — live API, nightly replica, or export file? | Determines whether `FR-6.3`–`FR-6.5` are implementable in v1 or deferred. | `FR-6.3`, `A-05` | SAP team | Nightly replica if no live API. |

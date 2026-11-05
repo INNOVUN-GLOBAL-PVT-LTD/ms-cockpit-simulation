@@ -2,7 +2,7 @@
   "name": "ms-cockpit-simulation",
   "private": true,
   "version": "0.1.0",
-  "description": "PO-to-SO Automation Cockpit",
+  "description": "Business Command Centre",
   "workspaces": ["backend", "frontend"],
   "scripts": {
     "db:up": "docker compose up -d postgres",

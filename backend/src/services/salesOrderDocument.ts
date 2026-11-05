@@ -7,9 +7,9 @@ import { PAGE, TextPdf, textWidth } from '../lib/textPdf.js';
  * bordered order form (title bar, company block, order details, billing and shipping,
  * items, total, amount in words, notes and signature). It is built on demand from the
  * approved purchase order and the Sales Order number SAP answered with, so it can never
- * disagree with what the cockpit holds, and nothing extra is stored.
+ * disagree with what the Business Command Centre holds, and nothing extra is stored.
  *
- * Only what the cockpit actually knows is printed. The company's address, contact, tax
+ * Only what the Business Command Centre actually knows is printed. The company's address, contact, tax
  * numbers and terms come from settings and are left out when they are not set, and there
  * is no tax or HSN column because none of it is on the record.
  */
@@ -182,7 +182,7 @@ export function salesOrderValue(
 }
 
 /**
- * SAP's answer carries only the order number, so the cockpit has no SAP prices to print and
+ * SAP's answer carries only the order number, so the Business Command Centre has no SAP prices to print and
  * uses the PO's. `priceFactor` is a demo setting for showing SAP pricing the order differently:
  * 0.6 takes 40% off every list price and says so on the document. Quantities never change.
  */

@@ -91,7 +91,7 @@ const schema = z.object({
   /**
    * ZEE_API_LOG — the SAP team's API that takes Sales Order numbers in table
    * IT_SALEORDERS (field VBELN, CHAR10). A direct call, alongside the folder drop.
-   * off: not offered · mock: answered in-process, nothing leaves the cockpit ·
+   * off: not offered · mock: answered in-process, nothing leaves the Business Command Centre ·
    * live: POSTed to SAP_LOG_API_URL. Endpoint, transport and auth are still to be
    * confirmed by the SAP team, so all of them are configuration.
    */
@@ -141,7 +141,7 @@ const schema = z.object({
   /**
    * The assumptions behind "minutes saved" on the dashboard. These are estimates of how long
    * a person takes, not measurements, and the dashboard says so; set them to the customer's
-   * own figures. Manual = keying a PO into SAP by hand. Review = checking what the cockpit
+   * own figures. Manual = keying a PO into SAP by hand. Review = checking what the Business Command Centre
    * read against the PDF, plus a little for each field that has to be corrected.
    */
   DASHBOARD_MANUAL_MIN_PER_PO: num(4),
@@ -161,7 +161,7 @@ const schema = z.object({
   SMTP_SECURE: bool(false),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
-  /** The From address, e.g. "PO Cockpit <po-cockpit@example.com>". */
+  /** The From address, e.g. "Business Command Centre <po-cockpit@example.com>". */
   SMTP_FROM: z.string().optional().default(''),
   /**
    * Send every email to this one address instead of to its real recipients. For demos and

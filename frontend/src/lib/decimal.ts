@@ -1,7 +1,7 @@
 /**
  * Reading a number the way the server does, for the places the screen has to add things up
  * or sort by them. PO amounts arrive as the vendor wrote them — "1.234,56", "1 234,56",
- * "1,234.56", "12,34,567.89" — and the cockpit keeps them as written, so anything that
+ * "1,234.56", "12,34,567.89" — and the Business Command Centre keeps them as written, so anything that
  * computes from them has to read them as the validator does. Stripping everything but
  * digits and "." made "1 260,00" come out as 126000.
  *

@@ -34,7 +34,7 @@ export function SapLogPanel({ recordId }: { recordId: string }) {
         <h2>SAP log</h2>
         <span className="mono faint">{s.api}</span>
         {s.mode === 'mock' && (
-          <span className="count-chip" title="SAP_LOG_API_MODE=mock: answered inside the cockpit, no SAP system is called">
+          <span className="count-chip" title="SAP_LOG_API_MODE=mock: answered inside the Business Command Centre, no SAP system is called">
             mock
           </span>
         )}

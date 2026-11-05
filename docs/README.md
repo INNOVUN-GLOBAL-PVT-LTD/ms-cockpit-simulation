@@ -1,4 +1,4 @@
-# Documentation — PO-to-SO Automation Cockpit
+# Documentation — Business Command Centre
 
 All specifications and design documents for this project live in this folder. The project follows **spec-driven development**: a document is written and agreed before the corresponding code is built.
 

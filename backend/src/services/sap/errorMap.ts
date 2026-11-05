@@ -56,7 +56,7 @@ const MAP: Record<string, Omit<MappedError, 'code'>> = {
     remedy: 'Check that the SAP polling job is running before resubmitting — the order may already exist.',
   },
   OUTBOUND_WRITE_FAILED: {
-    explanation: 'The cockpit could not write the order file to the SAP drop folder.',
+    explanation: 'The Business Command Centre could not write the order file to the SAP drop folder.',
     remedy: 'This is an infrastructure problem, not a data problem. Operations should check the folder, then approve again.',
   },
 };

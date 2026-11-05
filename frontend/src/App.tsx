@@ -22,7 +22,7 @@ export default function App() {
         <Link to="/" className="brand">
           <img className="brand-logo" src="/millennium-logo.png" alt="Millennium Semiconductors" />
           <span className="brand-product">
-            <span className="brand-name">PO-to-SO Cockpit</span>
+            <span className="brand-name">Business Command Centre</span>
             <span className="brand-sub">S/4HANA</span>
           </span>
         </Link>

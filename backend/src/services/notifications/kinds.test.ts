@@ -43,7 +43,7 @@ describe('what is sent', () => {
 
   it('builds an email with a link and no markup injected from the PO text', () => {
     const e = emailMessage(m, 'https://po.example.com');
-    expect(e.subject).toBe('[PO Cockpit] PO APX-1 is ready for review');
+    expect(e.subject).toBe('[Business Command Centre] PO APX-1 is ready for review');
     expect(e.text).toContain('https://po.example.com/records/rec-1');
     expect(e.html).toContain('Apex &lt;Fasteners&gt; &amp; Co.');
     expect(e.html).not.toContain('<Fasteners>');

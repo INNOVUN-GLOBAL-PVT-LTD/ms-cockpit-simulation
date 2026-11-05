@@ -1,5 +1,5 @@
 # =============================================================================
-# PO-to-SO Automation Cockpit — single-container image
+# Business Command Centre — single-container image
 #
 # One container runs the API, the in-process workers, the built SPA and
 # (optionally) the SAP simulator. They are together on purpose: the simulator

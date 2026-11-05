@@ -118,7 +118,7 @@ export function sapApiAuth(req: Request, res: Response, next: NextFunction) {
     failures.set(ip, { n: fresh ? 1 : seen.n + 1, since: fresh ? now : seen.since });
     log.warn(callerTrace(req), 'SAP API call with a missing or wrong key');
     // A 401 that asks for Basic login is what makes an HTTP client offer its credentials.
-    res.setHeader('WWW-Authenticate', 'Basic realm="PO Cockpit SAP API", charset="UTF-8"');
+    res.setHeader('WWW-Authenticate', 'Basic realm="Business Command Centre SAP API", charset="UTF-8"');
     return next(
       new AppError(
         401,
