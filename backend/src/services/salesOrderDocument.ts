@@ -162,6 +162,25 @@ export function salesOrderOptions(env: {
   };
 }
 
+/** The total is the sum of the lines when every one reads as a number; otherwise the PO's own total. */
+function orderTotal(lineItems: { lineNetValue: string | null }[], poTotalValue: string | null | undefined, priceFactor: number): number | null {
+  const values = lineItems.map((l) => parseDecimal(l.lineNetValue));
+  const allNumbers = values.length > 0 && values.every((v) => v != null);
+  const base = allNumbers ? values.reduce((a, b) => a! + b!, 0)! : parseDecimal(poTotalValue);
+  return base == null ? null : Math.round(base * priceFactor * 100) / 100;
+}
+
+/** What the Sales Order is worth, as the document prints it (the worklist shows the same figure). */
+export function salesOrderValue(
+  header: { lineItems: { lineNetValue: string | null }[]; poTotalValue: string | null; currency: string | null } | null,
+  priceFactor = 1,
+): { value: string; currency: string } | null {
+  if (!header) return null;
+  const n = orderTotal(header.lineItems, header.poTotalValue, priceFactor);
+  const value = n == null ? money(header.poTotalValue) : fmt(n);
+  return value ? { value, currency: header.currency ?? '' } : null;
+}
+
 /**
  * SAP's answer carries only the order number, so the cockpit has no SAP prices to print and
  * uses the PO's. `priceFactor` is a demo setting for showing SAP pricing the order differently:
@@ -192,11 +211,7 @@ export function salesOrderFromRecord(
       delivery: l.deliveryDate ?? '',
     }));
 
-  // The total is the sum of the lines when every one reads as a number; otherwise the PO's own total.
-  const values = (h?.lineItems ?? []).map((l) => parseDecimal(l.lineNetValue));
-  const allNumbers = values.length > 0 && values.every((v) => v != null);
-  const base = allNumbers ? values.reduce((a, b) => a! + b!, 0)! : parseDecimal(h?.poTotalValue);
-  const totalNumber = base == null ? null : Math.round(base * priceFactor * 100) / 100;
+  const totalNumber = orderTotal(h?.lineItems ?? [], h?.poTotalValue, priceFactor);
 
   const party = (text: string | null | undefined): Party => ({
     name: h?.customerName ?? '',

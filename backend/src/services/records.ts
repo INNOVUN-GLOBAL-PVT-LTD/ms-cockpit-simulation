@@ -883,6 +883,8 @@ export async function listRecords(filters: ListFilters) {
             customerCode: true,
             poTotalValue: true,
             currency: true,
+            // Only what the Sales Order value needs; the route turns it into that and drops it.
+            lineItems: { select: { lineNetValue: true } },
             _count: { select: { lineItems: true } },
           },
         },
