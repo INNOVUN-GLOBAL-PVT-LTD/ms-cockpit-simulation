@@ -5,6 +5,7 @@ import {
   money,
   salesOrderFromRecord,
   salesOrderOptions,
+  salesOrderValue,
   type Seller,
 } from './salesOrderDocument.js';
 
@@ -97,6 +98,22 @@ describe('the demo price factor', () => {
 
   it("says that the discount is a demo setting, not SAP's", () => {
     expect(lower(0.6).priceNote).toBe("Demo pricing: a 40% discount is applied to the customer's purchase order prices.");
+  });
+});
+
+describe('the Sales Order value on the worklist', () => {
+  it('is the figure the document totals to, with its currency', () => {
+    const h = header([line(1), line(2, { lineNetValue: '20,000.00' })]);
+    expect(salesOrderValue(h)).toEqual({ value: '70,000.00', currency: 'INR' });
+    expect(salesOrderValue(h, 0.6)).toEqual({ value: '42,000.00', currency: 'INR' });
+    expect(salesOrderValue(h, 0.6)!.value).toBe(salesOrderFromRecord(record(h), { priceFactor: 0.6 }).total);
+  });
+
+  it('falls back to the PO total when a line cannot be read, and to nothing when there is no figure', () => {
+    const bad = header([line(1, { lineNetValue: 'n/a' })], { poTotalValue: '1,000.00' });
+    expect(salesOrderValue(bad, 0.6)).toEqual({ value: '600.00', currency: 'INR' });
+    expect(salesOrderValue(header([line(1, { lineNetValue: null })], { poTotalValue: null }))).toBeNull();
+    expect(salesOrderValue(null)).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@
  * plain address is still the plain list.
  */
 
-export const SORT_KEYS = ['status', 'poNumber', 'customer', 'lines', 'value', 'soNumber', 'age'] as const;
+export const SORT_KEYS = ['status', 'poNumber', 'customer', 'lines', 'value', 'soNumber', 'soValue', 'age'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface WorklistState {

@@ -34,6 +34,7 @@ const keyOf = (r: WorklistRow, k: SortKey): string | number => {
     case 'lines': return r.header?._count.lineItems ?? 0;
     case 'value': return num(r.header?.poTotalValue);
     case 'soNumber': return r.soNumber ?? '';
+    case 'soValue': return num(r.salesOrder?.value);
     case 'age': return new Date(r.statusChangedAt).getTime();
   }
 };
@@ -300,7 +301,7 @@ export function WorklistPage() {
       return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const lines = [
-      'Status,PO number,Customer,Customer code,Lines,Value,Currency,SO number,Uploaded by,File,Correlation id,Status changed',
+      'Status,PO number,Customer,Customer code,Lines,Value,Currency,SO number,SO value,Uploaded by,File,Correlation id,Status changed',
       ...sortRows(all).map((r) =>
         [
           r.status,
@@ -311,6 +312,7 @@ export function WorklistPage() {
           r.header?.poTotalValue,
           r.header?.currency,
           r.soNumber,
+          r.salesOrder?.value,
           r.uploadedBy.name,
           r.sourceDocument?.originalFilename,
           r.correlationId,
@@ -488,6 +490,7 @@ export function WorklistPage() {
                   {sortProps('lines', 'Lines', 'num')}
                   {sortProps('value', 'Value', 'num')}
                   {sortProps('soNumber', 'SO number')}
+                  {sortProps('soValue', 'SO value', 'num')}
                   {canBulk && <th>Approve together?</th>}
                   <th>Uploaded by</th>
                   <th>Correlation id</th>
@@ -539,6 +542,13 @@ export function WorklistPage() {
                         )}
                       </td>
                       <td className="mono">{r.soNumber ?? <span className="faint">—</span>}</td>
+                      <td className="num tnum">
+                        {r.salesOrder ? (
+                          <>{r.salesOrder.value} <span className="faint">{r.salesOrder.currency}</span></>
+                        ) : (
+                          <span className="faint">—</span>
+                        )}
+                      </td>
                       {canBulk && (
                         <td>
                           {verdicts?.[r.id] ? (
