@@ -103,7 +103,7 @@ function sendOrderCsv(
   let part = payload.files[0]!;
   if (payload.files.length > 1) {
     if (!file) {
-      throw badRequest('This cockpit writes a header file and a lines file for each order. Ask for one with ?file=H or ?file=L.', 'FILE_REQUIRED');
+      throw badRequest('This Business Command Centre writes a header file and a lines file for each order. Ask for one with ?file=H or ?file=L.', 'FILE_REQUIRED');
     }
     part = payload.files.find((f) => f.suffix === `_${file}.csv`)!;
   }
@@ -125,8 +125,8 @@ sapApiRouter.get('/orders/:correlationId', async (req, res, next) => {
 
 /**
  * The very file the folder drop writes for this order, for a SAP job that reads CSV and has no
- * shared folder to read it from (the hosted cockpit has none). Built by the same function with
- * the same CSV_* settings, so the bytes are the ones the folder would hold. When the cockpit is
+ * shared folder to read it from (the hosted Business Command Centre has none). Built by the same function with
+ * the same CSV_* settings, so the bytes are the ones the folder would hold. When the Business Command Centre is
  * set to write a header file and a lines file, ?file=H or ?file=L picks which one.
  */
 sapApiRouter.get('/orders/:correlationId/csv', async (req, res, next) => {
@@ -142,7 +142,7 @@ sapApiRouter.get('/orders/:correlationId/csv', async (req, res, next) => {
 
 /**
  * A fixed test file, served with the very bytes it was saved with, so SAP's own program can be tried
- * against the file its developer wrote (the cockpit cannot write every such file from a PO). Only
+ * against the file its developer wrote (the Business Command Centre cannot write every such file from a PO). Only
  * .csv files that sit directly in backend/test-files, asked for by a plain name: no folders, no "..".
  * It is behind the same key and address list as everything else here.
  */

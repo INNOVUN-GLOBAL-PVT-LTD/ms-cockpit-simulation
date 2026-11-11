@@ -20,14 +20,14 @@ const escapeHtml = (s: string) =>
 export function emailMessage(m: Outgoing, baseUrl: string, intendedFor?: string) {
   const link = linkTo(baseUrl, m.recordId);
   // When mail is redirected (a demo), the subject still says who it was meant for.
-  const subject = `[PO Cockpit] ${m.title}${intendedFor ? ` (for ${intendedFor})` : ''}`;
+  const subject = `[Business Command Centre] ${m.title}${intendedFor ? ` (for ${intendedFor})` : ''}`;
   return {
     subject,
     text: `${m.title}\n\n${m.body}\n\nOpen it: ${link}\n`,
     html:
       `<p><b>${escapeHtml(m.title)}</b></p>` +
       `<p>${escapeHtml(m.body).replace(/\n/g, '<br>')}</p>` +
-      `<p><a href="${escapeHtml(link)}">Open in the PO Cockpit</a></p>`,
+      `<p><a href="${escapeHtml(link)}">Open in the Business Command Centre</a></p>`,
   };
 }
 
@@ -51,7 +51,7 @@ export function teamsMessage(m: Outgoing, baseUrl: string) {
             { type: 'TextBlock', text: m.title, weight: 'Bolder', size: 'Medium', wrap: true },
             { type: 'TextBlock', text: m.body, wrap: true, spacing: 'Small' },
           ],
-          actions: [{ type: 'Action.OpenUrl', title: m.recordId ? 'Open record' : 'Open the cockpit', url: link }],
+          actions: [{ type: 'Action.OpenUrl', title: m.recordId ? 'Open record' : 'Open the Business Command Centre', url: link }],
         },
       },
     ],

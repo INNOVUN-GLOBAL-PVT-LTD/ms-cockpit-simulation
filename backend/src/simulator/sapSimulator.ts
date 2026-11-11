@@ -1,7 +1,7 @@
 /**
  * Stands in for the existing SAP S/4HANA polling job.
  *
- * This is NOT part of the cockpit. It exists because the real job is on the SAP side and
+ * This is NOT part of the Business Command Centre. It exists because the real job is on the SAP side and
  * is a fixed integration constraint (IC-01, OQ-08) — without a stand-in there is no way
  * to exercise SENT_TO_SAP → SO_CREATED / FAILED end to end. It deliberately implements
  * only what §8.2–§8.4 say the real job does: poll the drop folder, read a complete file,
@@ -18,7 +18,7 @@ const log = childLogger('sap-simulator');
 
 const CONSUMED_DIR = path.join(env.paths.outbound, '.consumed');
 
-/** Realistic S/4HANA sales-order rejections; see errorMap.ts for the cockpit's side. */
+/** Realistic S/4HANA sales-order rejections; see errorMap.ts for the Business Command Centre's side. */
 const FAILURE_MODES = [
   { code: 'MATERIAL_NOT_FOUND', message: 'Material {material} does not exist in plant 1000' },
   { code: 'CUSTOMER_NOT_FOUND', message: 'Customer {customer} is not defined in sales area 1000/10/00' },
@@ -91,7 +91,7 @@ function resultCsv(
 async function writeResult(base: string, content: string): Promise<void> {
   await fs.mkdir(env.paths.inbound, { recursive: true });
   const dataPath = path.join(env.paths.inbound, `${base}.csv`);
-  // The real job's completeness convention is OQ-04; mirror whatever the cockpit expects.
+  // The real job's completeness convention is OQ-04; mirror whatever the Business Command Centre expects.
   if (env.COMPLETENESS_CONVENTION === 'rename') {
     const tmp = path.join(env.paths.inbound, `.${base}.tmp`);
     await fs.writeFile(tmp, content, 'utf8');

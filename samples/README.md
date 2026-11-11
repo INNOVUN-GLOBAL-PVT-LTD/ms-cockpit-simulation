@@ -1,6 +1,6 @@
 # Sample documents
 
-Two sets: the purchase orders that go **into** the cockpit, and the sales order
+Two sets: the purchase orders that go **into** the Business Command Centre, and the sales order
 confirmation layouts that come **out** the other side.
 
 Both generators run from the backend workspace, so the output path is relative to

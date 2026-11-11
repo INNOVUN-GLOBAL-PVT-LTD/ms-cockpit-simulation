@@ -164,7 +164,7 @@ export async function callLogApi(vbelns: string[], cfg: LogApiConfig = logApiCon
       durationMs: Date.now() - started,
       response: {
         simulated: true,
-        note: 'SAP_LOG_API_MODE=mock: answered inside the cockpit. No SAP system was called.',
+        note: 'SAP_LOG_API_MODE=mock: answered inside the Business Command Centre. No SAP system was called.',
         IT_SALEORDERS: vbelns.map((VBELN) => ({ VBELN })),
       },
       error: null,

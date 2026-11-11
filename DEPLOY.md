@@ -1,4 +1,4 @@
-# Deploying the cockpit — free, no card
+# Deploying the Business Command Centre — free, no card
 
 A single container runs the API, the workers, the built UI and the SAP simulator.
 Postgres is hosted separately. Total cost **$0/month**, and **no payment card** is
@@ -39,7 +39,7 @@ already excludes it, plus `storage/` and `integration/`. If you see it, stop and
 `.gitignore` — that file holds your Gemini key and JWT secret.
 
 ```powershell
-git commit -m "PO-to-SO automation cockpit"
+git commit -m "Business Command Centre"
 ```
 
 Then create the remote. With the GitHub CLI:
@@ -178,9 +178,9 @@ flagging is the most interesting thing in the product.
       was `0.15`, a random 15% rejection), so check **Environment** in Render. Set it to
       `0.15` when you want to show the failure path deliberately.
 
-## Letting SAP call the cockpit (optional)
+## Letting SAP call the Business Command Centre (optional)
 
-The cockpit has an HTTPS API for SAP's side: fetch the orders waiting for it, post back the Sales Order or the error. The SAP team needs only [docs/04-sap-api.md](docs/04-sap-api.md) and a key.
+The Business Command Centre has an HTTPS API for SAP's side: fetch the orders waiting for it, post back the Sales Order or the error. The SAP team needs only [docs/04-sap-api.md](docs/04-sap-api.md) and a key.
 
 1. Make a key (24+ random characters): `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 2. In the Render dashboard, **Environment**, add `SAP_API_KEY` (that key) and `SAP_API_ALLOWED_IPS` (SAP's public address, e.g. `103.44.1.206`; ranges like `103.44.1.0/24` work too). `TRUST_PROXY=3` is already in `render.yaml` (Render puts three proxies in front of the app: one inside the container, Render's router and Cloudflare). To check it, send a call with a wrong key and read the `SAP API call with a missing or wrong key` line in the Render logs: `ip` must be the caller's public address, and `forwardedFor` shows the whole chain.
@@ -206,7 +206,7 @@ service mailbox), SendGrid, Resend, Postmark and so on.
 | `SMTP_HOST` | `smtp.office365.com` |
 | `SMTP_PORT` | `587` (use `465` with `SMTP_SECURE=true`) |
 | `SMTP_USER` / `SMTP_PASS` | the mailbox and its password or app password |
-| `SMTP_FROM` | `PO Cockpit <po-cockpit@yourcompany.com>` |
+| `SMTP_FROM` | `Business Command Centre <po-cockpit@yourcompany.com>` |
 | `NOTIFY_EMAIL_OVERRIDE_TO` | **your own address, for a demo.** The seeded users have `@cockpit.local` addresses that go nowhere; this sends every email to one inbox instead, and the subject says who it was for. |
 
 **Microsoft Teams** — in the channel: **… > Workflows > "Post to a channel when a webhook request is

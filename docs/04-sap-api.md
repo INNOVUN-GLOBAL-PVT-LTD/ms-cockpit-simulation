@@ -1,6 +1,6 @@
-# PO Cockpit — API for SAP
+# Business Command Centre — API for SAP
 
-This is what the SAP side needs to call the cockpit: fetch the orders that are waiting, and post back the answer. It is the same exchange the folder drop does, over HTTPS.
+This is what the SAP side needs to call the Business Command Centre: fetch the orders that are waiting, and post back the answer. It is the same exchange the folder drop does, over HTTPS.
 
 | | |
 |---|---|
@@ -12,9 +12,9 @@ This is what the SAP side needs to call the cockpit: fetch the orders that are w
 
 ## Overview of the two flows
 
-![SAP and cockpit flows](sap-flows.svg)
+![SAP and Business Command Centre flows](sap-flows.svg)
 
-Flow A (SAP calls the cockpit) is the main exchange and is what this document describes. Flow B (the cockpit calls SAP's `ZEE_API_LOG` for a Sales Order) is optional, off by default, and described in `02-design.md` (D-9).
+Flow A (SAP calls the Business Command Centre) is the main exchange and is what this document describes. Flow B (the Business Command Centre calls SAP's `ZEE_API_LOG` for a Sales Order) is optional, off by default, and described in `02-design.md` (D-9).
 
 ## 1. Test the connection
 
@@ -70,9 +70,9 @@ X-API-Key: <key>
 }
 ```
 
-- Dates are `YYYY-MM-DD` and numbers use `.` as the decimal point and no thousands separator, whatever the customer's PO used. (Both can be changed to SAP's own formats, for example `YYYYMMDD` and a decimal comma, in the cockpit's settings.)
+- Dates are `YYYY-MM-DD` and numbers use `.` as the decimal point and no thousands separator, whatever the customer's PO used. (Both can be changed to SAP's own formats, for example `YYYYMMDD` and a decimal comma, in the Business Command Centre's settings.)
 - `correlationId` identifies the order for its whole life. `attempt` goes up by one each time a rejected order is corrected and sent again. **Send both back with your answer.**
-- `problems` lists any order the cockpit could not put into these formats, with the reason. It never hides one silently.
+- `problems` lists any order the Business Command Centre could not put into these formats, with the reason. It never hides one silently.
 
 ### The same order as a CSV file
 
@@ -89,10 +89,10 @@ L,PO-9F54…,1,1,MAT-1042,X9,Hex bolt M10x40,4000,EA,0.63,2520.00,2026-10-18,100
 
 - One `H` row for the header, then one `L` row per line, no column-name row. The correlation ID and attempt are on every row. Header columns, in order: `REC_TYPE, CORRELATION_ID, ATTEMPT, PO_NUMBER, PO_DATE, CUSTOMER_CODE, CUSTOMER_NAME, SHIP_TO, BILL_TO, CURRENCY, REQUESTED_DELIVERY_DATE, PAYMENT_TERMS, INCOTERMS, PO_TOTAL_VALUE`. Line columns: `REC_TYPE, CORRELATION_ID, ATTEMPT, LINE_NUMBER, MATERIAL_CODE, CUSTOMER_MATERIAL_NUMBER, DESCRIPTION, QUANTITY, UOM, UNIT_PRICE, LINE_NET_VALUE, LINE_DELIVERY_DATE, PLANT`.
 - Values containing the delimiter or a quote are wrapped in quotes with inner quotes doubled; line breaks inside a value become a space, so a record is always one physical line.
-- If the cockpit is set to write a header file and a lines file (`CSV_LAYOUT=header_lines_pair`), add `?file=H` or `?file=L` to choose one; without it the answer is `400 FILE_REQUIRED`.
-- If the cockpit is set to `CSV_LAYOUT=sap_flat`, the file is the SAP team's own layout instead: a header row of `PO_NUMBER, COMPANY_CODE, DOC_TYPE, CREATED_DATE, CREATED_BY, PO_ITEM, MATERIAL, PLANT, STORAGE_LOCATION, DOC_DATE, DELIVERY_DATE, CURRENCY, QUANTITY, NET_PRICE, NET_VALUE, SHORT_TEXT, ORDER_UNIT, STATUS`, then one row per item. It has no correlation ID column (the ID is in the address and the file name). `COMPANY_CODE`, `DOC_TYPE`, `STORAGE_LOCATION`, `CREATED_BY` and `STATUS` are not on a customer's PO, so they are fixed values from the cockpit's settings. `CREATED_DATE` and `DOC_DATE` are both the PO date, and a line with no delivery date of its own takes the PO's requested delivery date.
+- If the Business Command Centre is set to write a header file and a lines file (`CSV_LAYOUT=header_lines_pair`), add `?file=H` or `?file=L` to choose one; without it the answer is `400 FILE_REQUIRED`.
+- If the Business Command Centre is set to `CSV_LAYOUT=sap_flat`, the file is the SAP team's own layout instead: a header row of `PO_NUMBER, COMPANY_CODE, DOC_TYPE, CREATED_DATE, CREATED_BY, PO_ITEM, MATERIAL, PLANT, STORAGE_LOCATION, DOC_DATE, DELIVERY_DATE, CURRENCY, QUANTITY, NET_PRICE, NET_VALUE, SHORT_TEXT, ORDER_UNIT, STATUS`, then one row per item. It has no correlation ID column (the ID is in the address and the file name). `COMPANY_CODE`, `DOC_TYPE`, `STORAGE_LOCATION`, `CREATED_BY` and `STATUS` are not on a customer's PO, so they are fixed values from the Business Command Centre's settings. `CREATED_DATE` and `DOC_DATE` are both the PO date, and a line with no delivery date of its own takes the PO's requested delivery date.
 - `404` and `409 NOT_WAITING_FOR_SAP` are as for `GET /orders/{correlationId}`. A value that cannot be written in these formats gives `422 ORDER_NOT_WRITABLE` with the reason, rather than a guess.
-- Lines end with LF. If your job expects Windows line endings (CR+LF), the cockpit can write those instead (`CSV_LINE_ENDING=crlf`): tell us. In the `sap_flat` layout a whole quantity, price or value is written without decimals (`50000`, not `50000.00`).
+- Lines end with LF. If your job expects Windows line endings (CR+LF), the Business Command Centre can write those instead (`CSV_LINE_ENDING=crlf`): tell us. In the `sap_flat` layout a whole quantity, price or value is written without decimals (`50000`, not `50000.00`).
 - There is no `.done` marker over HTTPS: the file is complete when the response ends. Posting the answer is still `POST /results`, below.
 
 ### One address, for a job that can use only one link
@@ -116,7 +116,7 @@ POST body:  {"PO_NUMBER":"6100000019","VBELN":"0010002504"}
 
 ### A fixed test file
 
-`GET /test-files/{name}.csv` returns a test file the SAP team gave us, exactly as it was saved (same bytes, so a Windows or Unix line ending is kept). It is for trying your own program against the file you wrote, because the cockpit cannot write every such file from a PO. It needs the key like every other address here. Only `.csv` files kept in the cockpit's `backend/test-files` folder are served, by a plain name, and anything else is `404`.
+`GET /test-files/{name}.csv` returns a test file the SAP team gave us, exactly as it was saved (same bytes, so a Windows or Unix line ending is kept). It is for trying your own program against the file you wrote, because the Business Command Centre cannot write every such file from a PO. It needs the key like every other address here. Only `.csv` files kept in the Business Command Centre's `backend/test-files` folder are served, by a plain name, and anything else is `404`.
 
 ```
 GET /api/integration/sap/test-files/SAP_PO_test3.csv
@@ -161,7 +161,7 @@ An answer that arrives after we gave up waiting (our timeout is 60 minutes) is s
 
 ### The short form: just the Sales Order number
 
-If SAP's job has nothing to send back but the Sales Order number, put the order in the address and send only the number. The cockpit never works out which order a bare number belongs to: the address says so. SAP already has the `correlationId` from `GET /orders`.
+If SAP's job has nothing to send back but the Sales Order number, put the order in the address and send only the number. The Business Command Centre never works out which order a bare number belongs to: the address says so. SAP already has the `correlationId` from `GET /orders`.
 
 ```
 POST /api/integration/sap/orders/PO-9F54E6E480564949BECE0E856F067D0D/result
@@ -186,14 +186,14 @@ Fetch every 1–5 minutes. There is no need to remember what you have already fe
 
 Send the answer to `POST /po`, not to `/echo` (see *One address, for a job that can use only one link*, above). `/po` reads JSON, form fields and the text a SAP job writes.
 
-`POST /echo` is for the one case where `/po` refuses what you sent and the cockpit side needs to see it exactly. It takes **any** body (JSON, form fields, text, an internal table written out as text) and keeps it exactly as sent, without applying anything to any order. Use it with the same login as everything else, and the cockpit side can then write the mapping from a real example instead of a description.
+`POST /echo` is for the one case where `/po` refuses what you sent and the Business Command Centre side needs to see it exactly. It takes **any** body (JSON, form fields, text, an internal table written out as text) and keeps it exactly as sent, without applying anything to any order. Use it with the same login as everything else, and the Business Command Centre side can then write the mapping from a real example instead of a description.
 
 ```
 POST /api/integration/sap/echo
 200 {"received":true,"bytes":74,"kind":"delimited","delimiter":"tab","headers":{…},"preview":"VBELN\tBSTNK\t…"}
 ```
 
-- `kind` is the cockpit's guess at the format: `json`, `form` (`name=value`, as in `sales_orders=…`, with each field's own kind listed), `delimited` (rows split by tab, `;`, `|` or `,`), `xml`, `text`, `binary` or `empty`. The reply also echoes the headers that matter (never the key) and the first 2,000 characters.
+- `kind` is the Business Command Centre's guess at the format: `json`, `form` (`name=value`, as in `sales_orders=…`, with each field's own kind listed), `delimited` (rows split by tab, `;`, `|` or `,`), `xml`, `text`, `binary` or `empty`. The reply also echoes the headers that matter (never the key) and the first 2,000 characters.
 - `GET /echo` returns the latest 20 captures, newest first, with the full text (up to 20,000 characters each). They are held in the server's memory, so a restart clears them; every capture is also written to the server log as `SAP API capture`.
 - It needs the key, like every other address here, and a body over 1 MB is refused. Switch it off with `SAP_API_CAPTURE=false` once the real format is handled.
 - Please send a few real rows, not one, and include any fields that are empty in your real data.

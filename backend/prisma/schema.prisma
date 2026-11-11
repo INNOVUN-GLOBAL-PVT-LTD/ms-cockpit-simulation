@@ -1,4 +1,4 @@
-// Physical schema for the PO-to-SO Automation Cockpit.
+// Physical schema for the Business Command Centre.
 // Entities and constraints follow docs/01-requirements.md §7.
 
 generator client {
@@ -351,7 +351,7 @@ enum NotificationKind {
   RECORD_FAILED
   EXTRACTION_FAILED
   SO_CREATED
-  /// Something wrong between the cockpit and SAP that no single user caused.
+  /// Something wrong between the Business Command Centre and SAP that no single user caused.
   INTEGRATION_ALERT
 }
 

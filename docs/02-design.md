@@ -1,4 +1,4 @@
-# Design — PO-to-SO Automation Cockpit
+# Design — Business Command Centre
 
 | Field | Value |
 |---|---|
@@ -46,7 +46,7 @@
               │                        │                         │
      ┌────────▼────────┐   ┌───────────▼──────────┐   ┌──────────▼────────┐
      │ Gemini API      │   │ integration/outbound │   │ integration/inbound│
-     │ (extraction)    │   │ (cockpit writes)     │   │ (SAP writes)       │
+     │ (extraction)    │   │ (app writes)         │   │ (SAP writes)       │
      └─────────────────┘   └───────────┬──────────┘   └──────────▲────────┘
                                        │                         │
                                   ┌────▼─────────────────────────┴────┐
@@ -71,7 +71,7 @@ backend/src/
     storage.ts             PDF storage
     audit.ts               append-only audit writes
   workers/index.ts         polling loops (extraction, outbound, results, SLA)
-  simulator/               stand-in for the SAP job — NOT part of the cockpit
+  simulator/               stand-in for the SAP job — NOT part of the Business Command Centre
 ```
 
 Routes do HTTP concerns only; every rule that protects correctness lives in `domain/` or `services/` so it cannot be bypassed by calling a different endpoint.
@@ -124,9 +124,9 @@ If `EXTRACTION_PROVIDER=gemini` and no API key is set, the server refuses to sta
 
 The review pane uses the browser's built-in PDF viewer inside an `<iframe>`, which gives page navigation, zoom and text search for free. Per-field source highlighting (FR-7.4) needs bounding boxes the extractor does not currently return, and is deferred.
 
-### D-12 — SAP calls the cockpit (FR-9.13)
+### D-12 — SAP calls the Business Command Centre (FR-9.13)
 
-Requested by the SAP team on 2026-10-05 ("create a URL in your cockpit so I can consume it in my SAP system"). It is a second door onto the same room, not a second implementation. `GET /api/integration/sap/orders` renders the same data as the CSV through the same conversion (`buildOutboundJson` beside `buildOutboundPayload`, one set of date and decimal rules). `POST /results` calls `ingestApiResult`, which runs the watcher's own `applyResult`: the code that decides whether an answer moves a record, is only kept as evidence, or completes a timed-out order is one function with two callers, differing only in what they tidy up afterwards (a file is archived, an HTTPS call has nothing to archive). Idempotency is the existing mechanism — the answer is named `api:<correlation>:<attempt>:<outcome>` and the unique source name makes a repeat a no-op.
+Requested by the SAP team on 2026-10-05 ("create a URL in your Business Command Centre so I can consume it in my SAP system"). It is a second door onto the same room, not a second implementation. `GET /api/integration/sap/orders` renders the same data as the CSV through the same conversion (`buildOutboundJson` beside `buildOutboundPayload`, one set of date and decimal rules). `POST /results` calls `ingestApiResult`, which runs the watcher's own `applyResult`: the code that decides whether an answer moves a record, is only kept as evidence, or completes a timed-out order is one function with two callers, differing only in what they tidy up afterwards (a file is archived, an HTTPS call has nothing to archive). Idempotency is the existing mechanism — the answer is named `api:<correlation>:<attempt>:<outcome>` and the unique source name makes a repeat a no-op.
 
 SAP is a machine, so it does not sign in as a user: one shared key (`SAP_API_KEY`, 24+ characters, compared in constant time against a hash), an optional address list (single addresses or IPv4 ranges, checked *before* the key so an unlisted address learns nothing), and a lockout after ten wrong keys in ten minutes. With no key set the whole API answers 503: off by default, like the other optional channels. Behind Render the caller's address comes from `X-Forwarded-For`, which is only honoured with `TRUST_PROXY` set to the number of proxies; with it unset an allow-list fails closed rather than trusting a header anyone can send.
 
@@ -142,12 +142,12 @@ Added 2026-09-30 at the SAP team's request, and a deliberate exception to `IC-01
 - **Storage:** each call is an audit event (`SAP_LOG_API_CALLED`) holding the request, the HTTP status and SAP's answer verbatim, capped at 64 KB. There is no new table and no migration. Credentials are never stored.
 - **Trigger:** calls are made on demand from an `SO_CREATED` record, never automatically. Until the SAP team confirms whether the call writes on their side, a person decides when it runs.
 
-**Contract status, after the SAP team's reply of 2026-10-02.** The cockpit is configured for it but stays on `mock`; the endpoint it needs has not been given.
+**Contract status, after the SAP team's reply of 2026-10-02.** The Business Command Centre is configured for it but stays on `mock`; the endpoint it needs has not been given.
 
 | | Answer received | Status |
 |---|---|---|
 | Format | JSON | Taken as given (`SAP_LOG_API_FORMAT=json`). The request body — `{"IT_SALEORDERS":[{"VBELN":"…"}]}` — is still our assumption from the table name. |
-| Endpoint | `LV_URL = https://api.thirdparty.com/salesorder` | **Not accepted.** `LV_URL` and `lo_http_client` are ABAP variable names, and the host is a public third-party service, not an SAP system. It reads as the address `ZEE_API_LOG` calls *out* to, not the address the cockpit calls *in* on. Left unset on purpose. |
+| Endpoint | `LV_URL = https://api.thirdparty.com/salesorder` | **Not accepted.** `LV_URL` and `lo_http_client` are ABAP variable names, and the host is a public third-party service, not an SAP system. It reads as the address `ZEE_API_LOG` calls *out* to, not the address the Business Command Centre calls *in* on. Left unset on purpose. |
 | User | `BODS02` | Staged in `SAP_LOG_API_USER`. This is a Data Services (ETL) user name; a dedicated technical user is preferable to sharing one. No password was given. |
 | Client | `800` | Staged in `SAP_CLIENT`, read as the SAP client (the reply paired it with `lo_http_client`). Unconfirmed; and `sap-client` only means something to an SAP ICF service. |
 | Returns | `LV_VBELN` (sales orders) | Stored verbatim with each call, so no mapping is needed until the real shape is known. |
@@ -159,7 +159,7 @@ Added 2026-09-30 at the SAP team's request, and a deliberate exception to `IC-01
 
 **What a connectivity check found (2026-10-05, from the developer's machine, no login).** The SAP system at 103.44.1.206 is an ABAP application server of instance number 28 (HTTP 8028, HTTPS 44328, RFC gateway 3328, dispatcher 3228) beside a HANA database web engine (8000); `/sap/public/ping` answers on both 8028 and 44328, and the kernel's realm names the system `TTA/800`. The HTTPS certificate is a wildcard for `*.mncinfosys.com` (valid to 2026-12-02), so the service has to be called by hostname, not by IP; there is no reverse-DNS entry, so the hostname is still to come from the SAP team. Plain ICF paths named after the object return 404; the `/sap/bc/srt` SOAP path returns 401 for any name, a made-up one included, because SAP asks for a login before it looks for the service — so whether `ZEE_TEST_PROG` exists is not yet known and needs the real path and the password.
 
-The reason the endpoint is held back rather than tried: in `live` mode the cockpit sends the user and password with every call, so a wrong host means handing an SAP login to whoever runs it. With `live` and no URL the server refuses to start, which is the intended state until the SAP team names the callable URL of `ZEE_API_LOG` itself (the SICF path or SOAMANAGER binding) and sends a sample request and response.
+The reason the endpoint is held back rather than tried: in `live` mode the Business Command Centre sends the user and password with every call, so a wrong host means handing an SAP login to whoever runs it. With `live` and no URL the server refuses to start, which is the intended state until the SAP team names the callable URL of `ZEE_API_LOG` itself (the SICF path or SOAMANAGER binding) and sends a sample request and response.
 
 ### D-10 — A warning must be accepted before approval, and the acceptance is of its wording
 

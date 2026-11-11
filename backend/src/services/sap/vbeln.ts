@@ -1,5 +1,5 @@
 /**
- * The cockpit's Sales Order number, as SAP's VBELN (CHAR10) expects it.
+ * The Business Command Centre's Sales Order number, as SAP's VBELN (CHAR10) expects it.
  *
  * SAP stores VBELN through the ALPHA conversion exit: a purely numeric value is
  * left-padded with zeros to the full ten characters ("12345" → "0000012345"), and

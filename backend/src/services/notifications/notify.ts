@@ -179,7 +179,7 @@ export async function notifyRecord(kind: NotificationKind, recordId: string, ext
   }
 }
 
-/** A problem between the cockpit and SAP that belongs to no one user. */
+/** A problem between the Business Command Centre and SAP that belongs to no one user. */
 export function notifyIntegration(dedupeKey: string, title: string, body: string, recordId?: string): Promise<NotifyResult> {
   return notify({ kind: 'INTEGRATION_ALERT', dedupeKey, title, body, recordId: recordId ?? null });
 }

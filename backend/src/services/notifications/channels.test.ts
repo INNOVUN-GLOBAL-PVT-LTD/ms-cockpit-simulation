@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Nothing about the senders is mocked: nodemailer speaks real SMTP to a small server in this
 // process, and fetch makes a real HTTP request to another. What these prove is that the bytes
-// that leave the cockpit are what a mail server and a Teams webhook expect to receive.
+// that leave the Business Command Centre are what a mail server and a Teams webhook expect to receive.
 
 vi.mock('../../db/client.js', () => ({ prisma: {} }));
 
@@ -77,12 +77,12 @@ const message = { kind: 'REVIEW_NEEDED' as const, title: 'PO APX-1 is ready for 
 describe('email over real SMTP', () => {
   it('delivers the message to the recipient with a subject, both text and HTML parts, and the link', async () => {
     const smtp = await smtpStub();
-    const { sendEmail } = await load({ SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.port), SMTP_FROM: 'PO Cockpit <cockpit@test.example>', PUBLIC_BASE_URL: 'https://po.example.com' });
+    const { sendEmail } = await load({ SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.port), SMTP_FROM: 'Business Command Centre <cockpit@test.example>', PUBLIC_BASE_URL: 'https://po.example.com' });
     await sendEmail('approver@cockpit.local', message);
 
     expect(smtp.got.from).toContain('cockpit@test.example');
     expect(smtp.got.to).toEqual(['RCPT TO:<approver@cockpit.local>']);
-    expect(smtp.got.data).toContain('Subject: [PO Cockpit] PO APX-1 is ready for review');
+    expect(smtp.got.data).toContain('Subject: [Business Command Centre] PO APX-1 is ready for review');
     expect(smtp.got.data).toContain('text/plain');
     expect(smtp.got.data).toContain('text/html');
     expect(smtp.got.data).toContain('https://po.example.com/records/rec-1');

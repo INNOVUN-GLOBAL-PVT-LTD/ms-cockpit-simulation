@@ -319,7 +319,7 @@ describe('GET /orders/:correlationId/csv', () => {
     expect(res.body.error.message).toContain('not a valid date');
   });
 
-  describe('when the cockpit writes a header file and a lines file', () => {
+  describe('when the Business Command Centre writes a header file and a lines file', () => {
     beforeEach(() => {
       process.env.CSV_LAYOUT = 'header_lines_pair';
     });

@@ -56,7 +56,7 @@ async function main() {
         outbound: env.paths.outbound,
         inbound: env.paths.inbound,
       },
-      'cockpit API listening',
+      'Business Command Centre API listening',
     );
   });
 

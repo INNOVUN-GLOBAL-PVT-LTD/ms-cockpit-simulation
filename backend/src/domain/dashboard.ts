@@ -18,7 +18,7 @@ export interface SavingAssumptions {
   manualMinutesPerPo: number;
   /** ...and a part per line item. */
   manualMinutesPerLine: number;
-  /** Checking what the cockpit read against the PDF: a fixed part... */
+  /** Checking what the Business Command Centre read against the PDF: a fixed part... */
   reviewMinutesPerPo: number;
   /** ...a part per line... */
   reviewMinutesPerLine: number;
