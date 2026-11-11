@@ -1,11 +1,13 @@
 import type { UploadResult } from './batchUpload';
 import type {
   AuthUser,
+  BulkOutcome,
   ChannelStatus,
   DashboardData,
   Inbox,
   NotificationKind,
   NotificationPreference,
+  Readiness,
   RecordDetail,
   SapLogCall,
   SapLogState,
@@ -168,6 +170,20 @@ export const api = {
 
   approve: (id: string) => request<RecordDetail>(`/records/${id}/approve`, { method: 'POST' }),
 
+  /** Which of these records could be approved in a batch, and why not for the rest. Approvers only. */
+  readiness: (ids: string[]) =>
+    request<{ readiness: Record<string, Readiness> }>('/records/readiness', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+
+  /** Approves the clean ones among `ids`; the server decides, and reports what became of each. */
+  bulkApprove: (ids: string[]) =>
+    request<{ outcomes: BulkOutcome[] }>('/records/bulk-approve', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+
   reject: (id: string, reason: string) =>
     request<RecordDetail>(`/records/${id}/reject`, {
       method: 'POST',
@@ -187,7 +203,7 @@ export const api = {
       body: JSON.stringify({ reason }),
     }),
 
-  deleteDraft: (id: string) => request<void>(`/records/${id}`, { method: 'DELETE' }),
+  deleteRecord: (id: string) => request<void>(`/records/${id}`, { method: 'DELETE' }),
 
   sapLog: (id: string) => request<SapLogState>(`/records/${id}/sap-log`),
 
@@ -195,21 +211,24 @@ export const api = {
     request<{ call: SapLogCall }>(`/records/${id}/sap-log`, { method: 'POST' }),
 
   /** The PDF is behind auth, so it is fetched as a blob rather than linked directly. */
-  documentUrl: async (id: string) => {
-    const res = await fetch(`/api/records/${id}/document`, {
-      headers: { Authorization: `Bearer ${getToken() ?? ''}` },
-    });
-    if (res.status === 401 && getToken()) expireSession();
-    if (!res.ok) {
-      let message = 'Could not load the PDF.';
-      try {
-        const body = (await res.json()) as { error?: { message?: string } };
-        if (body?.error?.message) message = body.error.message;
-      } catch {
-        /* non-JSON error body — keep the generic message */
-      }
-      throw new ApiError(res.status, message, 'PDF_ERROR');
-    }
-    return URL.createObjectURL(await res.blob());
-  },
+  documentUrl: (id: string) => pdfObjectUrl(`/api/records/${id}/document`),
+
+  /** The Sales Order document, once SAP has created the order. */
+  salesOrderUrl: (id: string) => pdfObjectUrl(`/api/records/${id}/sales-order`),
 };
+
+async function pdfObjectUrl(path: string): Promise<string> {
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  if (res.status === 401 && getToken()) expireSession();
+  if (!res.ok) {
+    let message = 'Could not load the PDF.';
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (body?.error?.message) message = body.error.message;
+    } catch {
+      /* non-JSON error body — keep the generic message */
+    }
+    throw new ApiError(res.status, message, 'PDF_ERROR');
+  }
+  return URL.createObjectURL(await res.blob());
+}

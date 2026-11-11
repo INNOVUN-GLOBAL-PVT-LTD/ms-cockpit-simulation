@@ -199,6 +199,8 @@ export interface RecordDetail {
   sentBack?: { reason: string; by: string; at: string } | null;
   /** Sales Orders SAP reports creating that this record is not linked to (a late or superseded answer). */
   unlinkedOrders?: { soNumber: string; attempt: number | null; ingestedAt: string; sapTimestamp: string | null }[];
+  /** Set once SAP has created the order: the value its Sales Order document shows. */
+  salesOrder?: { value: string; currency: string; priceNote: string } | null;
   allowedTransitions: POStatus[];
   statusLabel: string;
 }
@@ -284,6 +286,22 @@ export interface DashboardData {
   daily: { date: string; uploaded: number; soCreated: number }[];
   pipeline: Record<string, number>;
 }
+
+/** Why a record is not in the batch (POST /records/readiness, /records/bulk-approve). */
+export interface Hold {
+  code: string;
+  message: string;
+}
+
+export interface Readiness {
+  clean: boolean;
+  holds: Hold[];
+}
+
+export type BulkOutcome =
+  | { id: string; result: 'approved' }
+  | { id: string; result: 'held'; holds: Hold[] }
+  | { id: string; result: 'failed'; code: string; message: string };
 
 export interface WorklistRow {
   id: string;

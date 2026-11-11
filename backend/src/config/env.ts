@@ -47,10 +47,32 @@ const schema = z.object({
   // FR-3.4 (OQ-02) — duplicate policy: warn | block
   DUPLICATE_POLICY: z.enum(['warn', 'block']).default('warn'),
 
+  // The Sales Order document's prices as a share of the customer's PO prices: 1 is the same as the PO.
+  // Below 1 is a demo setting (0.6 = 40% lower), because SAP's answer carries no prices of its own.
+  SO_DOC_PRICE_FACTOR: num(1).refine((v) => v > 0, 'must be above 0'),
+
+  // The company block, tax numbers and terms printed on the Sales Order document. Lines are separated by "|".
+  // Anything left empty is left off the document; nothing is invented.
+  SELLER_NAME: z.string().default('Millennium Semiconductors'),
+  SELLER_ADDRESS: z.string().default(''),
+  SELLER_CONTACT: z.string().default(''),
+  SELLER_TAX_IDS: z.string().default(''),
+  SO_TERMS: z.string().default(''),
+
   // FR-9 / FR-10 integration — IC-10: paths are configuration, never hard-coded
   INTEGRATION_ROOT: z.string().default('./integration'),
   COMPLETENESS_CONVENTION: z.enum(['rename', 'done_marker']).default('done_marker'),
-  CSV_LAYOUT: z.enum(['single_file', 'header_lines_pair']).default('single_file'),
+  CSV_LAYOUT: z.enum(['single_file', 'header_lines_pair', 'sap_flat']).default('single_file'),
+  /**
+   * sap_flat is the SAP team's own file: one row per item, 18 named columns, always with a header
+   * row. These fill the columns a customer's PO does not carry. The defaults are the values in
+   * their sample file, to be confirmed by them.
+   */
+  SAP_FLAT_COMPANY_CODE: z.string().default('1710'),
+  SAP_FLAT_DOC_TYPE: z.string().default('NB'),
+  SAP_FLAT_STORAGE_LOCATION: z.string().default('BB01'),
+  SAP_FLAT_CREATED_BY: z.string().default('COCKPIT'),
+  SAP_FLAT_STATUS: z.string().default('OPEN'),
   CSV_DELIMITER: z.string().default(','),
   /** IC-07 — does the existing SAP job expect a column-name row? (OQ-03) */
   CSV_HEADER_ROW: bool(false),
@@ -61,6 +83,8 @@ const schema = z.object({
    */
   CSV_DATE_FORMAT: z.enum(['iso', 'yyyymmdd', 'dd.mm.yyyy']).default('iso'),
   CSV_DECIMAL_SEPARATOR: z.enum(['.', ',']).default('.'),
+  /** How each line of an outbound CSV ends: LF, or CR+LF as a file saved on a Windows PC has it. */
+  CSV_LINE_ENDING: z.enum(['lf', 'crlf']).default('lf'),
   SAP_RESULT_POLL_MS: int(3000),
   SAP_SLA_TIMEOUT_MS: int(60 * 60 * 1000),
 
@@ -165,6 +189,12 @@ const schema = z.object({
   SAP_API_ALLOWED_IPS: z.string().optional().default(''),
   /** The user name SAP puts in HTTP Basic login; the password is SAP_API_KEY. A Bearer or X-API-Key header needs no name. */
   SAP_API_USER: z.string().optional().default('sap'),
+  /**
+   * POST /api/integration/sap/echo records, without interpreting it, whatever SAP sends (raw text, headers,
+   * a guess at the format), so a body in an unknown format can be seen and then mapped. It changes no order.
+   * It sits behind the same key; set to false to switch it off once the real format is handled.
+   */
+  SAP_API_CAPTURE: bool(true),
   /**
    * How many proxies sit between the internet and this server, so the caller's real address
    * is read from X-Forwarded-For (Render: 3). With the wrong value an address allow-list

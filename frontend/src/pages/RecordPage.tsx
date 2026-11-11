@@ -43,6 +43,8 @@ export function RecordPage() {
   const [showKeys, setShowKeys] = useState(false);
   const [showAllIssues, setShowAllIssues] = useState(false);
   const [split, setSplit] = useState(42);
+  // Once SAP has created the order there are two documents to look at: the purchase order it came from, then the Sales Order.
+  const [docTab, setDocTab] = useState<'salesOrder' | 'source'>('source');
   const splitRef = useRef<HTMLDivElement>(null);
 
   const detail = useQuery({
@@ -307,7 +309,25 @@ export function RecordPage() {
         <DraftView d={d} />
       ) : r.header ? (
         <div className="split" ref={splitRef} style={{ ['--split' as string]: `${split}%` }}>
-          {r.sourceDocument ? (
+          {r.status === 'SO_CREATED' && r.soNumber ? (
+            <div>
+              <div className="tabs doc-tabs" role="group" aria-label="Document">
+                {r.sourceDocument && (
+                  <button className="tab" aria-pressed={docTab === 'source'} onClick={() => setDocTab('source')}>
+                    Purchase order
+                  </button>
+                )}
+                <button className="tab" aria-pressed={docTab === 'salesOrder' || !r.sourceDocument} onClick={() => setDocTab('salesOrder')}>
+                  Sales order
+                </button>
+              </div>
+              {docTab === 'source' && r.sourceDocument ? (
+                <PdfPane recordId={r.id} filename={r.sourceDocument.originalFilename} />
+              ) : (
+                <PdfPane recordId={r.id} filename={`SO-${r.soNumber}.pdf`} kind="salesOrder" />
+              )}
+            </div>
+          ) : r.sourceDocument ? (
             <PdfPane recordId={r.id} filename={r.sourceDocument.originalFilename} />
           ) : (
             <div />
@@ -503,6 +523,7 @@ function Actions({
 }) {
   const r = d.record;
   const id = r.id;
+  const reachedSap = ['APPROVED', 'SENT_TO_SAP', 'FAILED', 'SO_CREATED'].includes(r.status);
   const blocked = d.validation.blockingCount > 0;
   const toAccept = d.validation.issues.filter((i) => i.severity === 'WARNING' && !i.acknowledged).length;
   const cannotApprove = busy || blocked || toAccept > 0 || !canApprove || isOwnUpload;
@@ -523,7 +544,7 @@ function Actions({
           <button className="primary" disabled={busy} onClick={() => onAction(() => api.publish(id))}>
             Publish &amp; extract
           </button>
-          <button className="quiet" disabled={busy} onClick={async () => { await api.deleteDraft(id); onDeleted(); }}>
+          <button className="quiet" disabled={busy} onClick={async () => { await api.deleteRecord(id); onDeleted(); }}>
             Delete
           </button>
         </>
@@ -574,6 +595,29 @@ function Actions({
 
       {['NEEDS_REVIEW', 'EXTRACTION_FAILED'].includes(r.status) && (
         <button className="quiet" disabled={busy} onClick={() => onAction(() => api.cancel(id))}>Cancel</button>
+      )}
+
+      {/* Any record can be deleted (it is hidden, never erased: the audit trail stays), except while it is being read. */}
+      {!['DRAFT', 'PUBLISHED', 'PROCESSING'].includes(r.status) && (
+        <button
+          className="quiet"
+          disabled={busy || (reachedSap && !canApprove)}
+          title={
+            reachedSap && !canApprove
+              ? 'Only an approver or administrator can delete a record that has gone to SAP.'
+              : 'Delete this record. It is hidden from every list; its history is kept.'
+          }
+          onClick={async () => {
+            const warning = reachedSap
+              ? 'This record has gone to SAP, which may already have created its Sales Order. Delete it anyway?\n\nIts address for SAP stops working, and a late answer from SAP will be kept on file for Operations.'
+              : 'Delete this record? It is hidden from every list; its history is kept.';
+            if (!window.confirm(warning)) return;
+            await api.deleteRecord(id);
+            onDeleted();
+          }}
+        >
+          Delete
+        </button>
       )}
     </div>
   );
@@ -661,6 +705,11 @@ function Notices({ d }: { d: RecordDetail }) {
       {r.status === 'SO_CREATED' && (
         <div className="notice t-ok">
           <b>Sales Order {r.soNumber} created in SAP</b>
+          {d.salesOrder && (
+            <span>
+              <b>Sales Order value:</b> <span className="tnum">{d.salesOrder.currency} {d.salesOrder.value}</span>
+            </span>
+          )}
           <span>The source PDF, the approved data and the full audit trail are retained.</span>
         </div>
       )}

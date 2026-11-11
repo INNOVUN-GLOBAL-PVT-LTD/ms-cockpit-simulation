@@ -31,7 +31,7 @@ export interface Actor {
   name: string;
 }
 
-const canApprove = (role: Role) => role === 'APPROVER' || role === 'ADMIN';
+export const canApprove = (role: Role) => role === 'APPROVER' || role === 'ADMIN';
 
 // ---------------------------------------------------------------- FR-1 upload
 
@@ -711,17 +711,30 @@ export async function cancelRecord(actor: Actor, recordId: string, reason?: stri
   return getRecordDetail(recordId);
 }
 
-/** FR-2.3 — soft delete; the audit trail survives (DM-04). */
-export async function deleteDraft(actor: Actor, recordId: string) {
+/** A record the extraction worker is working on cannot be removed from under it. */
+const BEING_EXTRACTED: readonly string[] = ['PUBLISHED', 'PROCESSING'];
+/** A record SAP has seen, or may have, is not deleted by just anyone. */
+const REACHED_SAP: readonly string[] = ['APPROVED', 'SENT_TO_SAP', 'FAILED', 'SO_CREATED'];
+
+/**
+ * FR-2.3 — soft delete, in any status: the row is hidden from every list and no longer takes an answer from SAP,
+ * but the record and its audit trail survive (DM-04). A draft is deleted by its owner as before; once a record
+ * has reached SAP (or may have), only an approver or administrator can delete it, and the audit says what it was.
+ * A late answer from SAP for a deleted record is kept on file and Operations is told, like any answer it cannot match.
+ */
+export async function deleteRecord(actor: Actor, recordId: string) {
   const record = await getRecordOrThrow(recordId);
-  if (record.status !== 'DRAFT') {
-    throw conflict(`Only a DRAFT record can be deleted (this one is ${record.status}).`);
+  if (BEING_EXTRACTED.includes(record.status)) {
+    throw conflict(`This record is being read (${record.status}). Delete it once the reading has finished.`);
+  }
+  if (REACHED_SAP.includes(record.status) && !canApprove(actor.role)) {
+    throw forbidden('Only an approver or administrator can delete a record that has gone to SAP.');
   }
   await prisma.pORecord.update({ where: { id: recordId }, data: { deletedAt: new Date() } });
   await writeAudit({
     recordId,
     eventType: 'RECORD_DELETED',
-    message: 'Draft deleted',
+    message: record.status === 'DRAFT' ? 'Draft deleted' : `Deleted while ${record.status}`,
     actorId: actor.id,
   });
 }
