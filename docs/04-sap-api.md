@@ -182,9 +182,11 @@ Content-Type: application/json
 
 Fetch every 1–5 minutes. There is no need to remember what you have already fetched: an order leaves the list when you answer it.
 
-## 5. If your answer is not JSON yet: the capture address
+## 5. If `/po` turns your answer away: the capture address
 
-`POST /echo` takes **any** body (JSON, form fields, text, an internal table written out as text) and keeps it exactly as sent, without applying anything to any order. Point your program at it first, with the same login as everything else, and the cockpit side can then write the mapping from a real example instead of a description.
+Send the answer to `POST /po`, not to `/echo` (see *One address, for a job that can use only one link*, above). `/po` reads JSON, form fields and the text a SAP job writes.
+
+`POST /echo` is for the one case where `/po` refuses what you sent and the cockpit side needs to see it exactly. It takes **any** body (JSON, form fields, text, an internal table written out as text) and keeps it exactly as sent, without applying anything to any order. Use it with the same login as everything else, and the cockpit side can then write the mapping from a real example instead of a description.
 
 ```
 POST /api/integration/sap/echo
