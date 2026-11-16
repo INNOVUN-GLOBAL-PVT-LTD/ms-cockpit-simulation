@@ -213,6 +213,48 @@ describe('the SAP team\'s own layout (CSV_LAYOUT=sap_flat)', () => {
   });
 });
 
+describe('what SAP is sent for the currency and unit a customer wrote', () => {
+  const SETTINGS = ['CSV_LAYOUT', 'SAP_UOM_MAP'];
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(() => {
+    for (const k of SETTINGS) delete process.env[k];
+  });
+  const written = header({
+    currency: 'Rupee',
+    lineItems: [
+      { id: 'l1', headerId: 'h1', lineNumber: 1, materialCode: 'M', customerMaterialNumber: null, description: 'D', quantity: '2', uom: 'NOS', unitPrice: '5', lineNetValue: '10', deliveryDate: null, plant: null },
+    ] as HeaderWithLines['lineItems'],
+  });
+  const build = async (settings: Record<string, string> = {}) => {
+    Object.assign(process.env, settings);
+    return (await import('./csv.js')).buildOutboundPayload('PO-ABC', 1, written);
+  };
+
+  it('writes the currency code for a currency written as a word, in every layout', async () => {
+    for (const layout of ['single_file', 'header_lines_pair', 'sap_flat']) {
+      vi.resetModules();
+      const text = (await build({ CSV_LAYOUT: layout })).files.map((f) => f.content).join('\n');
+      expect(text).toContain('INR');
+      expect(text).not.toContain('Rupee');
+    }
+  });
+
+  it('writes ST for NOS by default, and whatever the setting says', async () => {
+    const flat = (await build({ CSV_LAYOUT: 'sap_flat' })).files[0]!.content.split('\n')[1]!.split(',');
+    expect(flat[16]).toBe('ST'); // ORDER_UNIT
+    vi.resetModules();
+    const other = (await build({ CSV_LAYOUT: 'sap_flat', SAP_UOM_MAP: 'NOS=PC' })).files[0]!.content.split('\n')[1]!.split(',');
+    expect(other[16]).toBe('PC');
+  });
+
+  it('sends a unit that is not in the setting as it was written', async () => {
+    const { files } = await build({ CSV_LAYOUT: 'sap_flat', SAP_UOM_MAP: 'XYZ=ST' });
+    expect(files[0]!.content.split('\n')[1]!.split(',')[16]).toBe('NOS');
+  });
+});
+
 describe('line endings (CSV_LINE_ENDING)', () => {
   const SETTINGS = ['CSV_LINE_ENDING', 'CSV_LAYOUT', 'CSV_DATE_FORMAT', 'SAP_FLAT_CREATED_BY'];
   beforeEach(() => {

@@ -1,4 +1,5 @@
 import type { POHeader, POLineItem } from '@prisma/client';
+import { normaliseCurrency } from '../domain/normalise.js';
 import { parseDecimal } from '../domain/validation.js';
 import { PAGE, TextPdf, textWidth } from '../lib/textPdf.js';
 
@@ -225,7 +226,7 @@ export function salesOrderFromRecord(
     dueDate: h?.requestedDeliveryDate ?? lines.find((l) => l.delivery)?.delivery ?? '',
     poNumber: h?.poNumber ?? '',
     poDate: h?.poDate ?? '',
-    currency: h?.currency ?? '',
+    currency: normaliseCurrency(h?.currency) ?? h?.currency ?? '',
     paymentTerms: h?.paymentTerms ?? '',
     incoterms: h?.incoterms ?? '',
     billTo: party(h?.billTo ?? h?.shipTo),

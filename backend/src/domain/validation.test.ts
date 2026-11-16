@@ -176,7 +176,7 @@ describe('validation (FR-6)', () => {
   });
 
   it('FR-6.2: blocks a non-ISO currency', async () => {
-    expect(codes(await validateRecord(header({ currency: 'EURO' })))).toContain('INVALID_CURRENCY');
+    expect(codes(await validateRecord(header({ currency: 'FAKECASH' })))).toContain('INVALID_CURRENCY');
   });
 
   it('FR-6.2: blocks a zero or negative quantity', async () => {
@@ -277,5 +277,28 @@ describe('validation (FR-6)', () => {
     expect(codes(issues)).toContain('UNKNOWN_CUSTOMER');
     expect(codes(issues)).toContain('UNKNOWN_MATERIAL');
     expect(blockingIssues(issues)).toHaveLength(2);
+  });
+});
+
+describe('what real customer POs need (client samples)', () => {
+  it('accepts a currency written in words, which the CSV sends as the code', async () => {
+    expect(codes(await validateRecord(header({ currency: 'Rupee' })))).not.toContain('INVALID_CURRENCY');
+    expect(codes(await validateRecord(header({ currency: 'Rs.' })))).not.toContain('INVALID_CURRENCY');
+    expect(codes(await validateRecord(header({ currency: 'Imaginary money' })))).toContain('INVALID_CURRENCY');
+  });
+
+  it('needs a customer code unless the deployment says otherwise', async () => {
+    expect(codes(await validateRecord(header({ customerCode: null })))).toContain('REQUIRED_MISSING');
+    const noCode = await validateRecord(header({ customerCode: null }), undefined, {
+      requiredHeader: ['poNumber', 'poDate', 'currency'],
+    });
+    expect(codes(noCode)).not.toContain('REQUIRED_MISSING');
+  });
+
+  it('warns when the PO number looks as if a stamp was read into it, and not for a normal one', async () => {
+    const odd = await validateRecord(header({ poNumber: 'PO26-27-040G TY' }));
+    expect(odd.find((i) => i.code === 'PO_NUMBER_ODD')).toMatchObject({ severity: 'WARNING', fieldPath: 'header.poNumber' });
+    expect(blockingIssues(odd)).toHaveLength(0);
+    expect(codes(await validateRecord(header({ poNumber: 'PO26-27/340' })))).not.toContain('PO_NUMBER_ODD');
   });
 });

@@ -150,7 +150,7 @@ describe('warnings must be accepted before approval (FR-6.1)', () => {
   });
 
   it('a blocking issue is still refused first, with its own code', async () => {
-    current = { ...mismatched, header: { ...mismatched.header, currency: 'EURO' } };
+    current = { ...mismatched, header: { ...mismatched.header, currency: 'FAKECASH' } };
     await expect(approveRecord(approver, 'r1')).rejects.toMatchObject({ code: 'VALIDATION_BLOCKED' });
   });
 });

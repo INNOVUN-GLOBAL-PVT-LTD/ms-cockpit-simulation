@@ -3,6 +3,7 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../db/client.js';
 import { childLogger } from '../../lib/logger.js';
 import { assertTransition } from '../../domain/status.js';
+import { normaliseCurrency } from '../../domain/normalise.js';
 import {
   HEADER_FIELDS,
   LINE_FIELDS,
@@ -272,6 +273,8 @@ async function persistExtraction(
         ...Object.fromEntries(
           HEADER_FIELDS.map((f) => [f, result.header[f]?.value ?? null]),
         ),
+        // A currency written in words ("Rupee") becomes its code; what the model read stays in FieldExtraction.
+        currency: normaliseCurrency(result.header.currency?.value) ?? result.header.currency?.value ?? null,
       },
     });
 

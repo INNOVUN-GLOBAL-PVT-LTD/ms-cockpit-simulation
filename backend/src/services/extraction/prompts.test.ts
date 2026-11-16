@@ -9,7 +9,7 @@ describe('generic extraction prompt (FR-4.4)', () => {
   // hash here.
   it('has a version that goes with its exact text', () => {
     const hash = createHash('sha256').update(GENERIC_EXTRACTION_PROMPT).digest('hex').slice(0, 16);
-    expect({ version: GENERIC_PROMPT_VERSION, hash }).toEqual({ version: 'generic-v2', hash: 'c7bba28b91898e95' });
+    expect({ version: GENERIC_PROMPT_VERSION, hash }).toEqual({ version: 'generic-v3', hash: '5b12a3971fbaee86' });
   });
 
   it('tells the model which total is the PO total', () => {
@@ -21,6 +21,20 @@ describe('generic extraction prompt (FR-4.4)', () => {
 
   it('still says to use the net price when a line shows a list price and a discount', () => {
     expect(GENERIC_EXTRACTION_PROMPT).toMatch(/NET price/);
+  });
+
+  it("says the supplier's own code at the customer is not the customer code", () => {
+    expect(GENERIC_EXTRACTION_PROMPT).toMatch(/Vendor Code/);
+    expect(GENERIC_EXTRACTION_PROMPT).toMatch(/never return it as customerCode/);
+  });
+
+  it('says to keep stamps out of the PO number and to doubt it when they cover it', () => {
+    expect(GENERIC_EXTRACTION_PROMPT).toMatch(/stamps, seals, watermarks/);
+    expect(GENERIC_EXTRACTION_PROMPT).toMatch(/below 0\.85/);
+  });
+
+  it('asks for a currency code, not a word', () => {
+    expect(GENERIC_EXTRACTION_PROMPT).toMatch(/3-letter ISO 4217 code/);
   });
 
   it('is carried unchanged into a vendor prompt', () => {

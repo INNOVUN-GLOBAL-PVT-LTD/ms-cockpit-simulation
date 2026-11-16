@@ -1,7 +1,7 @@
 import { HEADER_FIELDS, HEADER_LABELS, LINE_FIELDS, LINE_LABELS } from '../../domain/types.js';
 
 /** Bumped whenever the prompt text changes; stored on every run (FR-4.4). */
-export const GENERIC_PROMPT_VERSION = 'generic-v2';
+export const GENERIC_PROMPT_VERSION = 'generic-v3';
 
 const headerFieldList = HEADER_FIELDS.map((f) => `  - ${f} (${HEADER_LABELS[f]})`).join('\n');
 const lineFieldList = LINE_FIELDS.map((f) => `  - ${f} (${LINE_LABELS[f]})`).join('\n');
@@ -29,6 +29,9 @@ Rules:
 5. Ignore totals, subtotals, tax rows, freight rows and notes when building lineItems — those are not ordered materials.
 6. Put the order total in the header field poTotalValue, and be careful which total it is. poTotalValue is the value of the goods ordered: the figure that equals the sum of the line item values, BEFORE tax (VAT, TVA, GST, HST, sales tax), freight, handling, fuel and other surcharges. Many documents print several totals — for example "Total HT / TVA / Total TTC", "Subtotal / Freight / Tax / Total due", "Net total / VAT / Gross total". Choose the pre-tax goods total (Total HT, Subtotal, Net total, Basic Total), never the grand total, amount due or gross total. Only when a document prints a single total, and its prices already include tax, use that one as printed. Copy a figure that is printed on the page; do not add up, subtract or calculate a total yourself.
 7. Where a line shows a list price, a discount and a net price, unitPrice is the NET price (the one that, multiplied by the quantity, gives the line value) and lineNetValue is the line's extended amount.
+8. customerCode is the code the CUSTOMER (the company that issued this PO) is known by in the supplier's system, for example "Customer Code", "Sold-to" or "Account No.". The PO is addressed to a supplier, and many POs print the supplier's own code at the customer under labels such as "Vendor Code", "Supplier Code", "Buy-from BP" or "Vendor No.". That is the supplier's code, not the customer's: never return it as customerCode. When the document prints no customer code, return null for customerCode with a high confidence.
+9. poNumber is the document's PO number only. Companies often print stamps, seals, watermarks or handwriting over the number or beside it. Do not include text from those. If part of the number is covered or hard to read, return your best reading of the number and report a confidence below 0.85.
+10. currency: return the 3-letter ISO 4217 code (INR, USD, EUR, GBP). If the document writes it as a word or symbol ("Rupee", "Rs.", "₹", "US Dollar"), return the ISO code for it.
 
 Confidence scoring — this is critical:
 - Report a confidence between 0.0 and 1.0 for every field, including fields you return as null.

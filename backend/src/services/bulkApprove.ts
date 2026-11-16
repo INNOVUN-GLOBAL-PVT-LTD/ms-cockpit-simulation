@@ -7,6 +7,7 @@ import { validateRecord } from '../domain/validation.js';
 import { AppError, forbidden } from '../lib/errors.js';
 import { childLogger } from '../lib/logger.js';
 import { writeAudit } from './audit.js';
+import { validationOptions } from './validationOptions.js';
 import { approveRecord, canApprove, findDuplicates, findPoNumberDuplicates, type Actor } from './records.js';
 
 const log = childLogger('bulk-approve');
@@ -56,7 +57,7 @@ export async function assessRecords(actor: Actor, ids: string[]): Promise<Record
       records.slice(i, i + CHUNK).map(async (record) => {
         const myAcks = acks.filter((a) => a.recordId === record.id);
         const myAudit = audit.filter((a) => a.recordId === record.id);
-        const issues = markAcknowledged(await validateRecord(record.header), myAcks, myAudit);
+        const issues = markAcknowledged(await validateRecord(record.header, undefined, validationOptions()), myAcks, myAudit);
         const hash = record.sourceDocument?.contentHash;
         const [samePo, sameFile] = await Promise.all([
           findPoNumberDuplicates(record.id),

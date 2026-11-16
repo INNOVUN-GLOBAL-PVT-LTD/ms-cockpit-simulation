@@ -14,6 +14,7 @@ import {
   type LineField,
 } from '../domain/types.js';
 import { blockingIssues, validateRecord, type ValidationIssue } from '../domain/validation.js';
+import { validationOptions } from './validationOptions.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { correlationIdFor, newRecordId } from '../lib/ids.js';
 import { childLogger } from '../lib/logger.js';
@@ -133,11 +134,18 @@ export async function findDuplicates(contentHash: string, excludeRecordId: strin
 /** FR-3.5 — same PO number and customer as an existing live record. */
 export async function findPoNumberDuplicates(recordId: string) {
   const header = await prisma.pOHeader.findUnique({ where: { recordId } });
-  if (!header?.poNumber || !header.customerCode) return [];
+  if (!header?.poNumber) return [];
+  // The customer is the code when the PO has one; real POs often do not, so then it is the name.
+  const sameCustomer = header.customerCode
+    ? { customerCode: header.customerCode }
+    : header.customerName
+      ? { customerName: { equals: header.customerName.trim(), mode: 'insensitive' as const } }
+      : null;
+  if (!sameCustomer) return [];
   const matches = await prisma.pOHeader.findMany({
     where: {
       poNumber: header.poNumber,
-      customerCode: header.customerCode,
+      ...sameCustomer,
       recordId: { not: recordId },
       record: { deletedAt: null, status: { not: 'CANCELLED' } },
     },
@@ -428,7 +436,7 @@ export async function acknowledgeWarnings(
     throw conflict(`Warnings can only be accepted during review (this record is ${record.status}).`, 'NOT_EDITABLE');
   }
 
-  const issues = await validateRecord(record.header);
+  const issues = await validateRecord(record.header, undefined, validationOptions());
   const { acks, audit } = await loadAcknowledgements(recordId);
   const current = markAcknowledged(issues, acks, audit);
 
@@ -484,7 +492,7 @@ export async function approveRecord(actor: Actor, recordId: string) {
   }
 
   // FR-6.8 — re-validate server-side at the moment of approval, never trust the client.
-  const issues = await validateRecord(record.header);
+  const issues = await validateRecord(record.header, undefined, validationOptions());
   const blocking = blockingIssues(issues);
   if (blocking.length > 0) {
     throw badRequest(
@@ -785,7 +793,7 @@ export async function getRecordDetail(recordId: string) {
     }),
   ]);
 
-  const issues = await validateRecord(record.header);
+  const issues = await validateRecord(record.header, undefined, validationOptions());
 
   /**
    * FR-7.2 / NFR-5.2 — the read, summarised so a reviewer can see at a glance how
