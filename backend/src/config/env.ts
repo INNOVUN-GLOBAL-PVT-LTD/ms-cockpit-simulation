@@ -73,6 +73,8 @@ const schema = z.object({
   SAP_FLAT_STORAGE_LOCATION: z.string().default('BB01'),
   SAP_FLAT_CREATED_BY: z.string().default('COCKPIT'),
   SAP_FLAT_STATUS: z.string().default('OPEN'),
+  // Units customers print that SAP's unit table does not have, and what each becomes: "NOS=ST,NUM=ST". Others go as written.
+  SAP_UOM_MAP: z.string().default('NOS=ST,NUM=ST'),
   CSV_DELIMITER: z.string().default(','),
   /** IC-07 — does the existing SAP job expect a column-name row? (OQ-03) */
   CSV_HEADER_ROW: bool(false),

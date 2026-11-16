@@ -1,4 +1,5 @@
 import type { POHeader, POLineItem } from '@prisma/client';
+import { looksLikeGarbledPoNumber, normaliseCurrency } from './normalise.js';
 import {
   HEADER_LABELS,
   LINE_LABELS,
@@ -190,9 +191,15 @@ export interface MasterDataChecker {
   normaliseUom(uom: string): Promise<{ valid: boolean; suggestion?: string }>;
 }
 
+export interface ValidationOptions {
+  /** The header fields that must be filled in. Defaults to REQUIRED_HEADER_FIELDS. */
+  requiredHeader?: readonly HeaderField[];
+}
+
 export async function validateRecord(
   header: HeaderWithLines | null,
   masterData?: MasterDataChecker,
+  options: ValidationOptions = {},
 ): Promise<ValidationIssue[]> {
   const issues: ValidationIssue[] = [];
 
@@ -208,7 +215,7 @@ export async function validateRecord(
   }
 
   // --- Header: required fields ---
-  for (const field of REQUIRED_HEADER_FIELDS) {
+  for (const field of options.requiredHeader ?? REQUIRED_HEADER_FIELDS) {
     if (isBlank(header[field as HeaderField] as string | null)) {
       issues.push({
         code: 'REQUIRED_MISSING',
@@ -220,7 +227,17 @@ export async function validateRecord(
   }
 
   // --- Header: formats ---
-  if (!isBlank(header.currency) && !ISO_4217.test(header.currency!.trim().toUpperCase())) {
+  if (looksLikeGarbledPoNumber(header.poNumber)) {
+    issues.push({
+      code: 'PO_NUMBER_ODD',
+      severity: 'WARNING',
+      fieldPath: headerFieldPath('poNumber'),
+      message: `PO Number "${header.poNumber!.trim()}" has a space in it or is very long. A stamp or label printed over the number can be read in with it; check it against the PDF.`,
+    });
+  }
+
+  // "Rupee" or "Rs." is read as INR: the customer wrote the currency in words, which is not an error.
+  if (!isBlank(header.currency) && !ISO_4217.test(normaliseCurrency(header.currency) ?? header.currency!.trim().toUpperCase())) {
     issues.push({
       code: 'INVALID_CURRENCY',
       severity: 'BLOCKING',

@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { mapUom, normaliseCurrency, parseUomMap } from '../../domain/normalise.js';
 import {
   formatDate,
   normaliseDecimal,
@@ -11,6 +12,10 @@ export interface CsvFormat {
   dateFormat: DateFormat;
   decimalSeparator: '.' | ',';
 }
+
+/** What SAP is sent for the customer's currency and unit: the document's own words are kept for the reviewer. */
+const outCurrency = (raw: string | null | undefined) => normaliseCurrency(raw) ?? raw?.trim().toUpperCase();
+const outUom = (raw: string | null | undefined) => mapUom(raw, parseUomMap(env.SAP_UOM_MAP));
 
 const envFormat = (): CsvFormat => ({
   dateFormat: env.CSV_DATE_FORMAT,
@@ -162,7 +167,7 @@ export function buildOutboundPayload(
     header.customerName,
     header.shipTo,
     header.billTo,
-    header.currency?.trim().toUpperCase(),
+    outCurrency(header.currency),
     asDate(header.requestedDeliveryDate, 'Requested delivery date', fmt),
     header.paymentTerms,
     header.incoterms,
@@ -179,7 +184,7 @@ export function buildOutboundPayload(
       l.customerMaterialNumber,
       l.description,
       asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt),
-      l.uom,
+      outUom(l.uom),
       asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt),
       asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt),
       asDate(l.deliveryDate, `Line ${l.lineNumber} delivery date`, fmt),
@@ -208,12 +213,12 @@ export function buildOutboundPayload(
         env.SAP_FLAT_STORAGE_LOCATION,
         poDate,
         asDate(l.deliveryDate?.trim() ? l.deliveryDate : header.requestedDeliveryDate, `Line ${l.lineNumber} delivery date`, fmt),
-        header.currency?.trim().toUpperCase(),
+        outCurrency(header.currency),
         wholeAsInteger(asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt)),
         wholeAsInteger(asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt)),
         wholeAsInteger(asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt)),
         l.description,
-        l.uom,
+        outUom(l.uom),
         env.SAP_FLAT_STATUS,
       ]),
     );
@@ -284,7 +289,7 @@ export function buildOutboundJson(
       customerName: header.customerName,
       shipTo: header.shipTo,
       billTo: header.billTo,
-      currency: header.currency?.trim().toUpperCase() ?? null,
+      currency: outCurrency(header.currency) ?? null,
       requestedDeliveryDate: asDate(header.requestedDeliveryDate, 'Requested delivery date', fmt),
       paymentTerms: header.paymentTerms,
       incoterms: header.incoterms,
@@ -296,7 +301,7 @@ export function buildOutboundJson(
       customerMaterialNumber: l.customerMaterialNumber,
       description: l.description,
       quantity: asDecimal(l.quantity, `Line ${l.lineNumber} quantity`, fmt),
-      uom: l.uom,
+      uom: outUom(l.uom),
       unitPrice: asDecimal(l.unitPrice, `Line ${l.lineNumber} unit price`, fmt),
       lineNetValue: asDecimal(l.lineNetValue, `Line ${l.lineNumber} net value`, fmt),
       deliveryDate: asDate(l.deliveryDate, `Line ${l.lineNumber} delivery date`, fmt),

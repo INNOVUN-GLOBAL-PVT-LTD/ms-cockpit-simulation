@@ -92,7 +92,7 @@ describe('accepting warnings (FR-6.9)', () => {
   });
 
   it('will not "accept" a blocking issue', async () => {
-    current = record({ currency: 'EURO' });
+    current = record({ currency: 'FAKECASH' });
     await expect(
       acknowledgeWarnings(uploader, 'r1', { code: 'INVALID_CURRENCY', fieldPath: 'header.currency' }),
     ).rejects.toMatchObject({ status: 400, code: 'NOT_A_WARNING' });
